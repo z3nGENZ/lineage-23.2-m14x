@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>F14 Porting Map — LineageOS 23.2 on Galaxy F14 5G</title>
+<meta name="description" content="Timeline and partition map of the LineageOS 23.2 port for the Samsung Galaxy F14 5G (SM-E146B): first flash, every issue after it, the flash chain, and what is verified versus still broken.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#fcfcfb; --panel:#f3f3f0; --ink:#191b1a; --muted:#5c605d; --faint:#8a8e8a;
+    --rule:#d9dbd6; --rule-strong:#b9bcb5;
+    --accent:#1d4e5f;            /* deep petrol, used sparingly */
+    --ok:#1e6b4f; --warn:#8f5c05; --bad:#a92c22; --info:#44546a; --watch:#5b4a8a;
+    --slab:#eef0ec; --slab-edge:#b7bab0; --slab-ink:#3c403d;
+    --slab-active:#c9ddd8; --slab-bad:#f3dedb;
+    --tint-ok:#d8eadd; --tint-warn:#f0e1bd; --tint-bad:#f3d2cb; --tint-info:#d9e3ef;
+    --code-bg:#f0f0ec;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#141615; --panel:#1b1e1c; --ink:#e8eae7; --muted:#a7aba6; --faint:#7c807c;
+      --rule:#2e322f; --rule-strong:#454a46;
+      --accent:#7fb6c6;
+      --ok:#5cb894; --warn:#d2a24c; --bad:#e07a6d; --info:#93a7c2; --watch:#b3a3dd;
+      --slab:#262a27; --slab-edge:#0e100f; --slab-ink:#d4d8d3;
+      --slab-active:#23403f; --slab-bad:#402723;
+      --tint-ok:#22402f; --tint-warn:#42381e; --tint-bad:#472a25; --tint-info:#2b3a4d;
+      --code-bg:#20231f;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"IBM Plex Sans", -apple-system, "Segoe UI", sans-serif;
+    font-size:16px; line-height:1.55;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  ::selection{background:var(--accent); color:var(--bg)}
+  a{color:var(--accent); text-underline-offset:3px}
+  a:hover{text-decoration-thickness:2px}
+  code, .mono{font-family:"IBM Plex Mono", ui-monospace, monospace; font-size:.86em}
+  code{background:var(--code-bg); padding:.08em .34em; border-radius:3px; overflow-wrap:anywhere}
+  .wrap{max-width:1160px; margin:0 auto; padding:0 20px}
+  @media (min-width:760px){ .wrap{padding:0 32px} }
+
+  /* ---------- header ---------- */
+  header{padding:40px 0 0}
+  .docline{
+    display:flex; flex-wrap:wrap; gap:6px 18px; align-items:baseline;
+    font-family:"IBM Plex Mono",monospace; font-size:12.5px; color:var(--muted);
+    border-bottom:1px solid var(--rule-strong); padding-bottom:14px;
+  }
+  .docline .dev{color:var(--ink); font-weight:500}
+  h1{
+    font-family:"IBM Plex Serif", Georgia, serif; font-weight:600;
+    font-size:clamp(30px,5.4vw,50px); line-height:1.12; letter-spacing:-.01em;
+    margin:30px 0 14px; max-width:19ch;
+  }
+  .standfirst{font-size:clamp(16.5px,2.2vw,19px); color:var(--muted); max-width:62ch; margin:0 0 28px}
+  .standfirst strong{color:var(--ink); font-weight:600}
+
+  .facts{
+    display:grid; grid-template-columns:repeat(2,1fr); border-top:1px solid var(--rule);
+    margin:0 0 8px;
+  }
+  @media (min-width:760px){ .facts{grid-template-columns:repeat(4,1fr)} }
+  .facts div{padding:12px 16px 12px 0; border-bottom:1px solid var(--rule)}
+  .facts dt{font-family:"IBM Plex Mono",monospace; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); margin-bottom:3px}
+  .facts dd{margin:0; font-size:15px; font-weight:500}
+  .facts dd span{display:block; font-weight:400; color:var(--muted); font-size:13.5px}
+
+  .warn{
+    border:1px solid var(--bad); border-radius:4px; padding:16px 18px 8px; margin:26px 0 6px;
+  }
+  .warn h2{font-size:14px; margin:0 0 8px; font-family:"IBM Plex Mono",monospace; letter-spacing:.06em; text-transform:uppercase; color:var(--bad); font-weight:500}
+  .warn ul{margin:0; padding:0; list-style:none}
+  .warn li{padding:5px 0 9px; border-top:1px solid var(--rule); font-size:15px}
+  .warn li:first-child{border-top:none}
+  .warn b{font-weight:600}
+
+  nav.toc{display:flex; flex-wrap:wrap; gap:4px 8px; margin:26px 0 0; padding:14px 0; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule)}
+  nav.toc a{
+    color:var(--ink); text-decoration:none; font-size:14px; font-weight:500;
+    padding:8px 12px; border:1px solid var(--rule-strong); border-radius:4px; min-height:38px;
+    display:inline-flex; align-items:center;
+  }
+  nav.toc a:hover{border-color:var(--accent); color:var(--accent)}
+  nav.toc a .n{font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--faint); margin-right:7px}
+
+  /* ---------- scrolly: 3D stack + timeline ---------- */
+  .scrolly{display:grid; grid-template-columns:1fr; gap:0; margin-top:10px}
+  @media (min-width:960px){
+    .scrolly{grid-template-columns:440px 1fr; gap:56px}
+  }
+  .stage-col{position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--rule-strong)}
+  @media (min-width:960px){ .stage-col{border-bottom:none} }
+  @media (min-width:960px){
+    .stage-col{top:24px; align-self:start; height:calc(100vh - 48px); display:flex; flex-direction:column}
+  }
+  .stage-head{
+    display:flex; justify-content:space-between; align-items:center; gap:12px;
+    padding:12px 0 2px;
+  }
+  @media (min-width:960px){ .stage-head{padding:18px 0 4px} }
+  .stage-head h2{font-size:13px; font-family:"IBM Plex Mono",monospace; font-weight:500; letter-spacing:.08em; text-transform:uppercase; margin:0; color:var(--muted)}
+  .stage-tools{display:flex; gap:6px}
+  .stage-tools button{
+    font:inherit; font-size:13px; font-weight:500; color:var(--ink);
+    background:none; border:1px solid var(--rule-strong); border-radius:4px;
+    padding:5px 10px; min-height:32px; cursor:pointer;
+  }
+  .stage-tools button:hover{border-color:var(--accent); color:var(--accent)}
+  .stage-tools button[aria-pressed="true"]{background:var(--ink); color:var(--bg); border-color:var(--ink)}
+
+  .stage{
+    position:relative; height:min(34dvh,258px); min-height:238px; overflow:hidden; cursor:grab;
+    touch-action:pan-y; user-select:none; -webkit-user-select:none;
+  }
+  .stage:active{cursor:grabbing}
+  @media (min-width:960px){ .stage{flex:1; height:auto; min-height:430px; border-bottom:none} }
+  .scene{
+    position:absolute; inset:0; display:grid; place-items:center;
+    perspective:1100px; perspective-origin:50% 42%;
+    transform:translateY(10px); /* explosion grows upward; keep the bottom card in frame */
+  }
+  @media (min-width:960px){ .scene{transform:none} }
+  .stack{
+    position:relative; width:min(60vw,236px); height:88px; --gap:22px;
+    transform-style:preserve-3d;
+    transform:rotateX(calc(var(--rx,56deg) + var(--drag-y,0deg))) rotateZ(calc(var(--rz,-26deg) + var(--drag-x,0deg)));
+    will-change:transform;
+  }
+  @media (min-width:960px){ .stack{width:340px; height:140px; --gap:36px} }
+  .layer{
+    position:absolute; inset:0; transform-style:preserve-3d;
+    transform:translateZ(calc(var(--i) * var(--gap,34px) + var(--lift,0px)));
+    transition:transform .55s cubic-bezier(.22,.8,.3,1);
+  }
+  @media (prefers-reduced-motion: reduce){ .layer{transition:none} }
+  .layer .face{
+    position:absolute; inset:0; border:1px solid var(--rule-strong); border-radius:6px;
+    background:var(--slab); color:var(--slab-ink);
+    padding:10px 12px; display:flex; flex-direction:column; justify-content:space-between;
+    transition:background .35s, border-color .35s, opacity .35s;
+  }
+  .layer .face::after{ /* slab thickness */
+    content:""; position:absolute; inset:0; border-radius:6px; z-index:-1;
+    background:var(--slab-edge); border:1px solid var(--rule-strong);
+    transform:translateZ(-7px);
+  }
+  .layer .lname{position:absolute; left:12px; bottom:8px; font-family:"IBM Plex Mono",monospace; font-size:12.5px; font-weight:500; color:var(--ink); white-space:nowrap}
+  .layer .ldesc{position:absolute; left:12px; top:9px; font-size:11px; line-height:1.35; color:var(--muted); max-width:27ch}
+  .layer .ltag{position:absolute; right:12px; bottom:11px; text-align:right; font-family:"IBM Plex Mono",monospace; font-size:9.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+  @media (max-width:599px){ .layer .ltag{display:none} }
+  @media (min-width:960px){
+    .layer .lname{left:14px; bottom:9px; font-size:14px}
+    .layer .ldesc{left:14px; top:11px; font-size:12px}
+    .layer .ltag{right:14px; bottom:13px; font-size:10.5px}
+  }
+  /* each card carries its status theme, in both light and dark mode */
+  .layer[data-theme="ok"] .face{background:var(--tint-ok)}
+  .layer[data-theme="warn"] .face{background:var(--tint-warn)}
+  .layer[data-theme="bad"] .face{background:var(--tint-bad)}
+  .layer[data-theme="info"] .face{background:var(--tint-info)}
+  .layer[data-theme="ok"] .ltag{color:var(--ok)}
+  .layer[data-theme="warn"] .ltag{color:var(--warn)}
+  .layer[data-theme="bad"] .ltag{color:var(--bad)}
+  .layer[data-theme="info"] .ltag{color:var(--info)}
+  .layer.dim .face{opacity:.92}
+  .layer.dim .lname{color:var(--slab-ink)}
+  .layer .ldesc{opacity:0; transition:opacity .3s}
+  .layer.active .ldesc{opacity:1}
+  .layer.active{--lift:12px}
+  @media (min-width:960px){ .layer.active{--lift:26px} }
+  .layer.active .face{border-color:var(--accent); border-width:1.5px; opacity:1}
+  .layer.active.bad .face{background:var(--slab-bad); border-color:var(--bad)}
+  .layer.missing .face{border-style:dashed}
+  .layer.missing .lname{color:var(--bad)}
+  .stage-hint{
+    position:absolute; left:0; bottom:6px; font-family:"IBM Plex Mono",monospace;
+    font-size:10.5px; color:var(--muted); background:var(--bg); padding:2px 6px 2px 0;
+  }
+  .caption{padding:9px 0 12px; min-height:0}
+  @media (min-width:960px){ .caption{border-bottom:none; border-top:1px solid var(--rule); min-height:118px} }
+  .caption .cap-step{font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--faint); letter-spacing:.06em; text-transform:uppercase}
+  .caption .cap-title{font-weight:600; font-size:15px; line-height:1.3; margin:2px 0 3px}
+  .caption .cap-text{color:var(--muted); font-size:13.5px; line-height:1.45; margin:0; max-width:52ch}
+  @media (min-width:960px){
+    .caption{padding:14px 0 18px}
+    .caption .cap-title{font-size:16.5px}
+    .caption .cap-text{font-size:14.5px}
+  }
+
+  /* timeline entries */
+  .timeline{position:relative; padding:26px 0 10px 34px}
+  @media (min-width:960px){ .timeline{padding-top:44px} }
+  .rail{position:absolute; left:9px; top:44px; bottom:40px; width:2px; background:var(--rule)}
+  .rail-fill{position:absolute; left:0; top:0; width:100%; height:0; background:var(--accent)}
+  .step{position:relative; padding:26px 0 30px; border-top:1px solid var(--rule)}
+  .step:first-of-type{border-top:none; padding-top:6px}
+  .step .dot{
+    position:absolute; left:-34px; top:34px; width:20px; height:20px; border-radius:50%;
+    background:var(--bg); border:2px solid var(--rule-strong);
+    display:grid; place-items:center;
+    font-family:"IBM Plex Mono",monospace; font-size:10.5px; color:var(--muted);
+    transition:border-color .3s, background .3s, color .3s;
+  }
+  .step:first-of-type .dot{top:12px}
+  .step.on .dot{border-color:var(--accent); background:var(--accent); color:#fff}
+  @media (prefers-color-scheme: dark){ .step.on .dot{color:#10140f} }
+  .step-head{display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 12px; margin-bottom:6px}
+  .step h3{font-family:"IBM Plex Serif",Georgia,serif; font-size:23px; font-weight:600; line-height:1.2; margin:0}
+  .tag{
+    font-family:"IBM Plex Mono",monospace; font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+    border:1px solid currentColor; border-radius:3px; padding:2px 7px; white-space:nowrap; transform:translateY(-2px);
+  }
+  .tag.ok{color:var(--ok)} .tag.warn{color:var(--warn)} .tag.bad{color:var(--bad)}
+  .tag.info{color:var(--info)} .tag.watch{color:var(--watch)}
+  .where{font-family:"IBM Plex Mono",monospace; font-size:12.5px; color:var(--faint); margin:0 0 12px}
+  .step p{margin:0 0 10px; max-width:64ch}
+  .rows{margin:14px 0 2px; border-top:1px solid var(--rule)}
+  .rows div{display:grid; grid-template-columns:104px 1fr; gap:14px; padding:9px 0; border-bottom:1px solid var(--rule)}
+  @media (max-width:520px){ .rows div{grid-template-columns:1fr; gap:2px} }
+  .rows dt{font-family:"IBM Plex Mono",monospace; font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--faint); padding-top:3px}
+  .rows dd{margin:0; font-size:15px}
+  .rows dd ul{margin:0; padding-left:18px}
+  .rows dd li{margin:2px 0}
+  .evidence{color:var(--ok); font-weight:500}
+  .notyet{color:var(--bad); font-weight:500}
+
+  /* ---------- full-width sections ---------- */
+  section.block{padding:52px 0 8px; border-top:1px solid var(--rule-strong); margin-top:44px}
+  section.block > h2{
+    font-family:"IBM Plex Serif",Georgia,serif; font-size:clamp(25px,3.6vw,34px);
+    font-weight:600; margin:0 0 8px; line-height:1.15;
+  }
+  section.block > .lede{color:var(--muted); max-width:66ch; margin:0 0 26px}
+
+  /* flash chain */
+  .chain{list-style:none; margin:0; padding:0; counter-reset:chain}
+  .chain li{
+    display:grid; grid-template-columns:44px 1fr; gap:16px;
+    padding:16px 0; border-top:1px solid var(--rule); position:relative;
+  }
+  .chain li::before{
+    counter-increment:chain; content:counter(chain);
+    font-family:"IBM Plex Mono",monospace; font-size:13px; color:var(--muted);
+    width:30px; height:30px; border:1px solid var(--rule-strong); border-radius:50%;
+    display:grid; place-items:center; margin-top:2px; background:var(--bg);
+  }
+  .chain li:not(:last-child)::after{
+    content:""; position:absolute; left:15px; top:52px; bottom:-4px; width:1px; background:var(--rule-strong);
+  }
+  .chain .fname{font-family:"IBM Plex Mono",monospace; font-size:15px; font-weight:500; overflow-wrap:anywhere}
+  .chain .fwhat{color:var(--muted); font-size:14.5px; margin-top:2px; max-width:64ch}
+  .chain .md5{font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--faint); margin-top:5px; overflow-wrap:anywhere}
+  .chain .md5 b{color:var(--muted); font-weight:500}
+  .chain li.exp .fname{color:var(--bad)}
+
+  /* verified vs not */
+  .ledger{display:grid; grid-template-columns:1fr; gap:0; border-top:1px solid var(--rule)}
+  @media (min-width:820px){ .ledger{grid-template-columns:1fr 1fr} .ledger .col:first-child{padding-right:40px} .ledger .col:last-child{padding-left:40px; border-left:1px solid var(--rule)} }
+  .ledger h3{font-family:"IBM Plex Mono",monospace; font-size:13px; letter-spacing:.08em; text-transform:uppercase; font-weight:500; margin:20px 0 6px}
+  .ledger .col:first-child h3{color:var(--ok)}
+  .ledger .col:last-child h3{color:var(--bad)}
+  .ledger ul{list-style:none; margin:0; padding:0}
+  .ledger li{padding:10px 0; border-bottom:1px solid var(--rule); font-size:15px}
+  .ledger li b{font-weight:600}
+  .ledger li span{display:block; color:var(--muted); font-size:13.5px; margin-top:1px}
+
+  /* checklist */
+  .checks{display:grid; grid-template-columns:1fr; gap:8px 48px}
+  @media (min-width:820px){ .checks{grid-template-columns:1fr 1fr} }
+  .checks h3{font-size:16px; font-weight:600; margin:22px 0 4px}
+  .checks h3 .n{font-family:"IBM Plex Mono",monospace; font-size:12.5px; color:var(--faint); font-weight:400; margin-right:8px}
+  .checks ul{list-style:none; margin:0; padding:0}
+  .checks li{
+    padding:9px 0 9px 22px; border-bottom:1px solid var(--rule); font-size:15px; position:relative;
+  }
+  .checks li::before{content:""; position:absolute; left:2px; top:17px; width:7px; height:7px; border:1.5px solid var(--rule-strong)}
+  .checks li span{color:var(--muted)}
+  .note{
+    background:var(--panel); border-radius:4px; padding:20px 22px 12px; margin:34px 0 10px;
+  }
+  .note h3{margin:0 0 8px; font-size:17px; font-weight:600}
+  .note p{margin:0 0 10px; max-width:72ch; font-size:15px}
+  .note .cols{display:grid; grid-template-columns:1fr; gap:0 40px}
+  @media (min-width:700px){ .note .cols{grid-template-columns:1fr 1fr} }
+  .note h4{font-family:"IBM Plex Mono",monospace; font-size:12px; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); font-weight:500; margin:14px 0 4px}
+  .note ul{margin:0; padding-left:18px; font-size:14.5px}
+  .note li{margin:4px 0}
+
+  footer{margin-top:56px; border-top:1px solid var(--rule-strong); padding:22px 0 44px; color:var(--muted); font-size:14.5px}
+  footer p{margin:0 0 8px; max-width:72ch}
+  footer .src{font-family:"IBM Plex Mono",monospace; font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="docline">
+      <span class="dev">Samsung Galaxy F14 5G · SM-E146B · m14x</span>
+      <span>Exynos 1330 / s5e8535</span>
+      <span>LineageOS 23.2 · Android 16</span>
+      <span>December 2026</span>
+    </div>
+    <h1>The porting map: first flash to current state</h1>
+    <p class="standfirst">What was flashed first, what broke after it, in the order it actually happened — and, kept separate throughout, <strong>what is verified working</strong> versus <strong>what is still broken or unproven</strong>. Written so the next ROM for this phone starts from this map instead of from guesses.</p>
+
+    <dl class="facts">
+      <div><dt>Device</dt><dd>Galaxy F14 5G<span>SM-E146B only, codename m14x</span></dd></div>
+      <div><dt>SoC</dt><dd>Exynos 1330<span>s5e8535, stock vendor underneath</span></dd></div>
+      <div><dt>ROM</dt><dd>LineageOS 23.2<span>Android 16, custom build</span></dd></div>
+      <div><dt>State</dt><dd>Work in progress<span>Data, camera, audio, root work. Calls do not.</span></dd></div>
+    </dl>
+
+    <div class="warn">
+      <h2>Before anyone flashes this</h2>
+      <ul>
+        <li><b>Not a daily driver.</b> Voice calls are broken; IMS registration is unverified.</li>
+        <li><b>SM-E146B only.</b> No other F14 variant, no other device.</li>
+        <li><b>Never lock the bootloader on a custom ROM.</b></li>
+        <li><b>Keep a stock backup and rollback path ready</b> before the first sideload, not after a bootloop.</li>
+      </ul>
+    </div>
+
+    <nav class="toc" aria-label="Sections">
+      <a href="#timeline"><span class="n">01</span>Timeline</a>
+      <a href="#chain"><span class="n">02</span>Flash chain</a>
+      <a href="#ledger"><span class="n">03</span>Verified vs not</a>
+      <a href="#checklist"><span class="n">04</span>New-ROM checklist</a>
+      <a href="https://github.com/z3nGENZ/lineage-23.2-m14x">Source repo</a>
+    </nav>
+  </header>
+
+  <!-- ============ SCROLLY ============ -->
+  <div class="scrolly" id="timeline">
+    <div class="stage-col">
+      <div class="stage-head">
+        <h2>Partition stack</h2>
+        <div class="stage-tools">
+          <button type="button" id="btn-explode" aria-pressed="true">Exploded</button>
+          <button type="button" id="btn-reset">Reset view</button>
+        </div>
+      </div>
+      <div class="stage" id="stage" aria-label="3D partition stack. Drag to rotate. The highlighted layer follows the timeline step you are reading.">
+        <div class="scene">
+          <div class="stack" id="stack">
+            <div class="layer" data-layer="boot" data-theme="info" style="--i:0">
+              <div class="face">
+                <div><div class="lname">boot.img</div><div class="ldesc">Kernel 5.15.211 #43, KernelSU in-kernel</div></div>
+                <div class="ltag">Kernel · root · thermals on</div>
+              </div>
+            </div>
+            <div class="layer" data-layer="vendor" data-theme="ok" style="--i:1">
+              <div class="face">
+                <div><div class="lname">vendor</div><div class="ldesc">audiofix4 image: RIL, audio and camera HALs, stock libs</div></div>
+                <div class="ltag">HALs · blobs</div>
+              </div>
+            </div>
+            <div class="layer" data-layer="system" data-theme="warn" style="--i:2">
+              <div class="face">
+                <div><div class="lname">system</div><div class="ldesc">LineageOS 23.2, zygote64-only, software gatekeeper/keymint</div></div>
+                <div class="ltag">Framework · security</div>
+              </div>
+            </div>
+            <div class="layer missing" data-layer="system_ext" data-theme="bad" style="--i:3">
+              <div class="face">
+                <div><div class="lname">system_ext — IMS</div><div class="ldesc">Missing from the running build. Stock keeps IMS in system/; there is no stock system_ext.</div></div>
+                <div class="ltag">Calls · unverified</div>
+              </div>
+            </div>
+            <div class="layer" data-layer="gapps" data-theme="ok" style="--i:4">
+              <div class="face">
+                <div><div class="lname">MindTheGapps</div><div class="ldesc">16.0.0 arm64, flashed after the ROM, before first boot</div></div>
+                <div class="ltag">Google services</div>
+              </div>
+            </div>
+            <div class="layer" data-layer="recovery" data-theme="info" style="--i:5">
+              <div class="face">
+                <div><div class="lname">recovery</div><div class="ldesc">Lineage recovery, Apply update, Apply from ADB</div></div>
+                <div class="ltag">Sideload route</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-hint">drag to rotate · scroll the timeline</div>
+      </div>
+      <div class="caption" aria-live="polite">
+        <div class="cap-step" id="cap-step">Step 1 of 10 · system</div>
+        <div class="cap-title" id="cap-title">First builds bootlooped on encryption and keymint</div>
+        <p class="cap-text" id="cap-text">Software gatekeeper and keymint got it booting. The real TEE fix is still owed.</p>
+      </div>
+    </div>
+
+    <div class="timeline" id="steps">
+      <div class="rail" aria-hidden="true"><div class="rail-fill" id="rail-fill"></div></div>
+
+      <article class="step" data-layer="system" data-cap="Software gatekeeper and keymint got it booting. The real TEE fix is still owed.">
+        <span class="dot">1</span>
+        <div class="step-head"><h3>First builds bootlooped on encryption and keymint</h3><span class="tag warn">Workaround · open</span></div>
+        <p class="where">system · gatekeeper / keymint / TEE</p>
+        <p>The first builds never reached setup. The failures came in sequence: encryption and the keymint DAK first, then the gatekeeper HAL, then the TEE session. Each fix only exposed the next one.</p>
+        <dl class="rows">
+          <div><dt>Workaround</dt><dd>Software gatekeeper plus software keymint, in a no-encryption (<code>noenc</code>) build.</dd></div>
+          <div><dt>Cost</dt><dd>Fingerprint and lock-screen security are not fully restored. This is a way to boot, not a fix.</dd></div>
+          <div><dt>Still owed</dt><dd><span class="notyet">The real TEE fix.</span> Until then, encryption and hardware-backed keystore stay open items.</dd></div>
+        </dl>
+      </article>
+
+      <article class="step" data-layer="system" data-cap="zygote64-only. 32-bit apps do not run, and that is accepted.">
+        <span class="dot">2</span>
+        <div class="step-head"><h3>32-bit graphics broke boot</h3><span class="tag info">By design</span></div>
+        <p class="where">system · zygote / graphics</p>
+        <p>With 32-bit graphics in the build, boot broke. Dropping to a 64-bit-only zygote removed the failure.</p>
+        <dl class="rows">
+          <div><dt>Fix</dt><dd><code>zygote64</code>-only build.</dd></div>
+          <div><dt>Cost</dt><dd>32-bit apps do not run on this ROM. Accepted trade-off, not a bug to chase.</dd></div>
+        </dl>
+      </article>
+
+      <article class="step" data-layer="vendor" data-cap="libsec-ril.so was missing from vendor. Shipping it at the hardcoded path brought Jio 5G data up.">
+        <span class="dot">3</span>
+        <div class="step-head"><h3>Booted and set up, but no network</h3><span class="tag ok">Fixed · verified</span></div>
+        <p class="where">vendor · RIL / rild</p>
+        <p>The ROM booted and setup completed, but there was no network: <code>rild</code> was crash-looping because <code>libsec-ril.so</code> was missing from the vendor image. Samsung's <code>rild</code> ignores the <code>-l</code> flag, so pointing it at the library did nothing; the library has to sit at the hardcoded path it expects.</p>
+        <dl class="rows">
+          <div><dt>Cause</dt><dd><code>libsec-ril.so</code> absent from vendor; <code>-l</code> flag ignored by Samsung <code>rild</code>.</dd></div>
+          <div><dt>Fix</dt><dd>Ship the library at the hardcoded path (the <code>rilfix2</code> sideload).</dd></div>
+          <div><dt>Evidence</dt><dd><span class="evidence">Jio True5G (NR_SA) data connected</span> on the device.</dd></div>
+        </dl>
+      </article>
+
+      <article class="step" data-layer="gapps" data-cap="Flashed after the ROM and before first boot. Not baked into the zip.">
+        <span class="dot">4</span>
+        <div class="step-head"><h3>Google services went in as a separate flash</h3><span class="tag ok">Verified</span></div>
+        <p class="where">MindTheGapps 16.0.0 arm64</p>
+        <p>MindTheGapps 16.0.0 arm64 was flashed after the ROM zip and before first boot. It is not inside the ROM zip, so the order matters on every clean flash: ROM first, GApps second, then boot.</p>
+        <dl class="rows">
+          <div><dt>Order</dt><dd>ROM zip, then MindTheGapps, then first boot.</dd></div>
+          <div><dt>Evidence</dt><dd><span class="evidence">Setup and Google services working</span> on the running build.</dd></div>
+        </dl>
+      </article>
+
+      <article class="step" data-layer="vendor" data-cap="Zero camera devices became three after vendor image iterations. Hand-tested front and back.">
+        <span class="dot">5</span>
+        <div class="step-head"><h3>Camera reported zero devices</h3><span class="tag ok">Fixed · verified</span></div>
+        <p class="where">vendor · camera HAL</p>
+        <p>The camera stack came up with 0 devices, with <code>Cam0 setInput</code> failing <code>EINVAL</code> and segfaulting. Vendor image iterations (the <code>audiofix3</code> / <code>audiofix4</code> line) brought it to 3 devices.</p>
+        <dl class="rows">
+          <div><dt>Fix</dt><dd>Vendor image iterations until the HAL enumerated all 3 camera devices.</dd></div>
+          <div><dt>Evidence</dt><dd><span class="evidence">Hand-verified:</span> front and back photo and video, gallery save and playback, microphone audio in recorded video.</dd></div>
+        </dl>
+      </article>
+
+      <article class="step" data-layer="vendor" data-cap="Three separate causes: 32-bit audio service, a shim library missing symbols, and AOSP audio-route libs where Samsung's were needed.">
+        <span class="dot">6</span>
+        <div class="step-head"><h3>Speaker silent, three causes deep</h3><span class="tag ok">Fixed · verified</span></div>
+        <p class="where">vendor · audio HAL / AudioPolicyManager</p>
+        <p>Audio policy came up as <code>0x0</code> and the speaker stayed silent. This was not one bug; it was three stacked on each other:</p>
+        <dl class="rows">
+          <div><dt>Cause A</dt><dd>The audio service was built 32-bit while stock is 64-bit, so a generic stub HAL loaded instead of the real one. Fixed with <code>run_64bit true</code> in <code>BoardConfigCommon.mk</code>.</dd></div>
+          <div><dt>Cause B</dt><dd><code>dlopen</code> could not locate <code>SecRilSetPTTjackState</code>. The shipped <code>libaudio-ril.so</code> was an 18,536-byte shim missing 3 symbols; the stock library is 32,096 bytes.</dd></div>
+          <div><dt>Cause C</dt><dd><code>get_audio_route</code> missing: the AOSP <code>libaudioroute</code> was in place of Samsung's VNDK version. <code>libtinyalsa</code> also has to be the stock one.</dd></div>
+          <div><dt>Fix</dt><dd><code>vendor-audiofix4.img</code> plus the <code>f14-speaker-fix</code> KernelSU module bind-mounting the stock libraries.</dd></div>
+          <div><dt>Evidence</dt><dd><span class="evidence">Primary HAL handle 10, speaker audible, and it persists after reboot.</span></dd></div>
+        </dl>
+      </article>
+
+      <article class="step" data-layer="boot" data-cap="KernelSU built into the kernel, root confirmed. No overclock: ACPM firmware owns frequency and voltage.">
+        <span class="dot">7</span>
+        <div class="step-head"><h3>Custom kernel with KernelSU built in</h3><span class="tag ok">Verified</span></div>
+        <p class="where">boot.img · kernel 5.15.211-android13-8 #43</p>
+        <p>The running kernel is <code>5.15.211-android13-8</code> build <code>#43</code>, with KernelSU compiled into the kernel itself rather than patched into <code>init_boot</code>. Root is confirmed on the device. MGLRU, ZRAM with LZ4, and TCP BBR are in; thermal limits stay on.</p>
+        <dl class="rows">
+          <div><dt>Not done</dt><dd>CPU/GPU overclock was <b>not</b> applied. The ACPM firmware fvmap controls frequency and voltage, and the DTS has no OPP table to raise. There is nothing honest to tune there from the kernel side.</dd></div>
+          <div><dt>Evidence</dt><dd><span class="evidence">Boots on kernel #43, KernelSU root confirmed.</span></dd></div>
+        </dl>
+      </article>
+
+      <article class="step" data-layer="system_ext" data-bad="1" data-cap="IMS blobs were listed but never extracted. Calls still fail; registration is unverified.">
+        <span class="dot">8</span>
+        <div class="step-head"><h3>Voice calls are broken: no IMS</h3><span class="tag bad">Broken · unverified</span></div>
+        <p class="where">system_ext / system · IMS, VoLTE, VoNR</p>
+        <p>Dialling produces no ring and drops with <code>CONGESTION</code>, falling back from 5G to LTE. The log says it plainly: <code>no ImsService available</code>, <code>isImsRegistered=false</code>. Data works; calls do not.</p>
+        <p>The cause is mundane: the IMS blobs were listed in <code>proprietary-files.txt</code> but never actually extracted into the build. Stock has <b>no <code>system_ext</code> partition</b> — IMS lives in stock <code>system/</code> — which is how the extraction paths missed it.</p>
+        <dl class="rows">
+          <div><dt>Blob set</dt><dd>
+            <ul>
+              <li><code>imsservice.apk</code>, <code>imsmanager.jar</code></li>
+              <li><code>libsec-ims.so</code>, <code>libaresdns.so</code>, <code>libresampler_ims.so</code></li>
+              <li><code>imsd</code> daemon plus <code>imsd.rc</code> init service</li>
+              <li>Privapp permissions, <code>imsmanager_library.xml</code></li>
+              <li>Telephony overlay <code>config_ims_mmtel_package</code>, framework VoLTE/VoWiFi overlay, VoNR property</li>
+              <li>SELinux policy for all of the above</li>
+            </ul></dd></div>
+          <div><dt>Module try</dt><dd>The experimental <code>f14-ims-fix</code> KernelSU module mounted the files after meta-overlayfs, but PackageManager never scanned the priv-app and <code>imsd</code> had no init service or socket. Files present is not the same as registered.</dd></div>
+          <div><dt>Proper route</dt><dd>Bake IMS into the ROM build itself. The final build with sepolicy was in progress at the time of this map.</dd></div>
+          <div><dt>Status</dt><dd><span class="notyet">Broken. IMS registration is unverified</span> until a flashed build shows registered and a call connects.</dd></div>
+        </dl>
+      </article>
+
+      <article class="step" data-layer="system" data-cap="Face unlock missing; WhatsApp and Snapchat block the device. No spoofing route is taken.">
+        <span class="dot">9</span>
+        <div class="step-head"><h3>Face unlock, WhatsApp, Snapchat</h3><span class="tag bad">Open</span></div>
+        <p class="where">system · biometrics / app integrity checks</p>
+        <p>Face unlock is missing. WhatsApp registration fails verification, and Snapchat blocks the device with error <code>SS06</code>. These are integrity and attestation walls, not missing files.</p>
+        <dl class="rows">
+          <div><dt>Position</dt><dd>No spoofing or bypass. The honest routes are a support appeal, or stock firmware with a locked bootloader.</dd></div>
+          <div><dt>Status</dt><dd><span class="notyet">Open.</span> Staying on the custom ROM means accepting these three as broken for now.</dd></div>
+        </dl>
+      </article>
+
+      <article class="step" data-layer="boot" data-cap="One MFC codec watchdog reboot. Panic path disabled in kernel; long uptime still being confirmed.">
+        <span class="dot">10</span>
+        <div class="step-head"><h3>One reboot from the video codec watchdog</h3><span class="tag watch">Monitoring</span></div>
+        <p class="where">kernel · MFC video codec</p>
+        <p>One reboot traced to an MFC video codec watchdog hang. The panic path for it is disabled in the kernel so a codec hang no longer takes the phone down with it.</p>
+        <dl class="rows">
+          <div><dt>Status</dt><dd>Monitoring. <span class="notyet">Long-uptime stability is still being confirmed</span> — one quiet week proves more than one quiet day.</dd></div>
+        </dl>
+      </article>
+    </div>
+  </div>
+
+  <!-- ============ FLASH CHAIN ============ -->
+  <section class="block" id="chain">
+    <h2>The flash chain, in order</h2>
+    <p class="lede">This ROM is a chain of artifacts, not a single zip. Flashing only the ROM zip reproduces the early bugs: no GApps, the old vendor, no speaker fix. The order below is the order that produced the current verified state.</p>
+    <ol class="chain">
+      <li>
+        <div>
+          <div class="fname">ROM zip (audiofix build)</div>
+          <div class="fwhat">LineageOS 23.2 system. Sideloaded from Lineage recovery: Apply update, Apply from ADB.</div>
+          <div class="md5"><b>MD5</b> 24e5d64bab4ea658427806c853e405c4</div>
+        </div>
+      </li>
+      <li>
+        <div>
+          <div class="fname">MindTheGapps 16.0.0 arm64</div>
+          <div class="fwhat">After the ROM, before first boot. Not inside the ROM zip. Recovery may ask to install anyway; that is expected.</div>
+        </div>
+      </li>
+      <li>
+        <div>
+          <div class="fname">vendor-audiofix4.img</div>
+          <div class="fwhat">Vendor image carrying the RIL library at its hardcoded path, the 64-bit audio stack, stock audio libraries, and the camera HAL state that enumerates 3 devices.</div>
+          <div class="md5"><b>MD5</b> 747c61caccd0689d0105b32d36fe5413</div>
+        </div>
+      </li>
+      <li>
+        <div>
+          <div class="fname">boot-ksu-perf-20261223.img</div>
+          <div class="fwhat">Kernel 5.15.211-android13-8 #43 with KernelSU in-kernel, MGLRU, ZRAM LZ4, TCP BBR, MFC panic path disabled, thermals on.</div>
+          <div class="md5"><b>MD5</b> 28aca217e6debdfd4e7daa711264b216</div>
+        </div>
+      </li>
+      <li>
+        <div>
+          <div class="fname">f14-speaker-fix (KernelSU module)</div>
+          <div class="fwhat">Bind-mounts the stock audio libraries (<code>libaudio-ril.so</code>, Samsung <code>libaudioroute</code>, <code>libtinyalsa</code>) so the primary HAL loads. Verified audible and persistent across reboot.</div>
+        </div>
+      </li>
+      <li class="exp">
+        <div>
+          <div class="fname">f14-ims-fix (experimental module)</div>
+          <div class="fwhat">Mounted the IMS files, but PackageManager never scanned the priv-app and <code>imsd</code> never registered. Kept in the release for reference; it does not fix calls.</div>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ============ LEDGER ============ -->
+  <section class="block" id="ledger">
+    <h2>Verified, and not verified</h2>
+    <p class="lede">Two lists, kept apart on purpose. Anything on the right has not been seen working on the device, whatever the build contains.</p>
+    <div class="ledger">
+      <div class="col">
+        <h3>Verified on device</h3>
+        <ul>
+          <li><b>Boot and setup</b><span>Reaches setup and completes it on the current chain.</span></li>
+          <li><b>5G data</b><span>Jio True5G, NR_SA, after the RIL library fix.</span></li>
+          <li><b>Speaker</b><span>Primary HAL handle 10, audible, persists after reboot.</span></li>
+          <li><b>Camera, front and back</b><span>Photo and video, gallery save and playback, hand-tested.</span></li>
+          <li><b>Microphone in video</b><span>Audio present in recorded video.</span></li>
+          <li><b>KernelSU root</b><span>In-kernel on build #43, confirmed.</span></li>
+          <li><b>Google services</b><span>MindTheGapps flashed in the documented order.</span></li>
+        </ul>
+      </div>
+      <div class="col">
+        <h3>Not verified / open</h3>
+        <ul>
+          <li><b>IMS registration and voice calls</b><span>VoLTE/VoNR broken; final sepolicy build not yet proven.</span></li>
+          <li><b>Real TEE fix</b><span>Software gatekeeper/keymint workaround only.</span></li>
+          <li><b>Fingerprint and lock security</b><span>Not fully restored under the workaround.</span></li>
+          <li><b>Encryption</b><span>Running a noenc build.</span></li>
+          <li><b>Face unlock</b><span>Missing.</span></li>
+          <li><b>32-bit apps</b><span>Do not run; zygote64-only by design.</span></li>
+          <li><b>WhatsApp registration</b><span>Number verification fails.</span></li>
+          <li><b>Snapchat</b><span>Device blocked, SS06.</span></li>
+          <li><b>Long uptime</b><span>MFC watchdog reboot seen once; still confirming.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CHECKLIST ============ -->
+  <section class="block" id="checklist">
+    <h2>Checklist for the next ROM</h2>
+    <p class="lede">Everything this port learned, in the order to apply it when building a new ROM for this phone — so each of these is decided before the first flash, not discovered after it.</p>
+    <div class="checks">
+      <div>
+        <h3><span class="n">A</span>Trees and blobs</h3>
+        <ul>
+          <li>Device, vendor and kernel trees plus manifest pinned and building clean.</li>
+          <li>Blobs <b>actually extracted</b>, not just listed in <code>proprietary-files.txt</code>. The IMS failure was a listing that was never extracted. <span>Verify the files exist in the vendor tree.</span></li>
+          <li>Remember stock has no <code>system_ext</code>: Samsung puts IMS and friends in stock <code>system/</code>. <span>Extraction paths must match stock layout, not AOSP assumptions.</span></li>
+          <li>Camera blobs present and HAL enumerating all 3 devices.</li>
+        </ul>
+        <h3><span class="n">B</span>Boot decisions, made up front</h3>
+        <ul>
+          <li>TEE strategy: real fix, or software gatekeeper/keymint with noenc — <span>and the fingerprint/encryption cost written down either way.</span></li>
+          <li><code>zygote64</code>-only, accepting no 32-bit apps.</li>
+          <li>vbmeta and verified-boot state decided before flashing, bootloader never locked on custom.</li>
+          <li>Rollback ready: stock firmware, backup, and a known-good image set aside.</li>
+        </ul>
+      </div>
+      <div>
+        <h3><span class="n">C</span>Subsystems baked in, not patched after</h3>
+        <ul>
+          <li>Audio 64-bit from the start (<code>run_64bit true</code>), with stock <code>libaudio-ril.so</code>, Samsung <code>libaudioroute</code> and <code>libtinyalsa</code> in the build — <span>not bind-mounted by a module afterwards.</span></li>
+          <li><code>libsec-ril.so</code> at the hardcoded path Samsung <code>rild</code> expects.</li>
+          <li>IMS baked into the ROM, never delivered as a module: <span>priv-app scanned at boot, <code>imsd</code> init service and socket, overlays, VoNR property, sepolicy.</span></li>
+          <li>Kernel on android13-5.15 with the MFC watchdog panic path disabled, thermals on, no overclock claims — <span>ACPM firmware owns frequency and voltage.</span></li>
+        </ul>
+        <h3><span class="n">D</span>Flash, verify, release</h3>
+        <ul>
+          <li>GApps order fixed: ROM, then MindTheGapps, then first boot.</li>
+          <li>Recovery sideload route tested (Apply update, Apply from ADB).</li>
+          <li>First-boot verification in order: <span>boot, setup, network data, IMS registration, a real call, speaker, camera front/back, mic in video, root, reboot persistence.</span></li>
+          <li>Release honesty: WIP labelled as WIP, broken list in the notes, MD5 for every artifact, flash order stated as a chain.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="note">
+      <h3>If the next ROM is Pixel-style</h3>
+      <p>The device-specific half of this map carries over; the framework half does not. Treat the lists below as the split.</p>
+      <div class="cols">
+        <div>
+          <h4>Reused as-is</h4>
+          <ul>
+            <li>Vendor image contents: RIL path, stock audio libraries, camera blobs</li>
+            <li>Kernel and its configuration, including the MFC patch</li>
+            <li>IMS blob set and the stock <code>system/</code> layout lesson</li>
+            <li>Boot decisions: TEE workaround, zygote64, vbmeta</li>
+          </ul>
+        </div>
+        <div>
+          <h4>Re-checked from scratch</h4>
+          <ul>
+            <li>Overlay names and targets (Telephony, framework VoLTE/VoWiFi)</li>
+            <li>Priv-app signing and privapp-permissions for IMS</li>
+            <li>SELinux policy against the new framework</li>
+            <li>GApps variant and flash order for that ROM</li>
+            <li>Integrity behaviour: WhatsApp, Snapchat, face unlock</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p>Source of truth is the repo: <span class="src">PORTING-MAP.md</span>, <span class="src">BUGS.md</span> and <span class="src">BUILD.md</span> in
+      <a href="https://github.com/z3nGENZ/lineage-23.2-m14x">github.com/z3nGENZ/lineage-23.2-m14x</a>.
+      Current artifacts are in the
+      <a href="https://github.com/z3nGENZ/lineage-23.2-m14x/releases/tag/v0.1-wip-20261223">v0.1-wip-20261223 pre-release</a>,
+      labelled work in progress with calls broken.</p>
+    <p>State as of December 2026. If a later build registers IMS and a call connects, step 8 of this map changes — until then it stays broken.</p>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var stack = document.getElementById("stack");
+  var stage = document.getElementById("stage");
+  var layers = {};
+  document.querySelectorAll(".layer").forEach(function(el){ layers[el.dataset.layer] = el; });
+  var steps = Array.prototype.slice.call(document.querySelectorAll(".step"));
+  var capStep = document.getElementById("cap-step");
+  var capTitle = document.getElementById("cap-title");
+  var capText = document.getElementById("cap-text");
+  var railFill = document.getElementById("rail-fill");
+  var stepsBox = document.getElementById("steps");
+
+  var exploded = true;
+  var dragX = 0, dragY = 0;
+
+  function setActive(step){
+    var name = step.dataset.layer;
+    Object.keys(layers).forEach(function(k){
+      var el = layers[k];
+      el.classList.toggle("active", k === name);
+      el.classList.toggle("bad", k === name && step.dataset.bad === "1");
+      el.classList.toggle("dim", k !== name);
+    });
+    steps.forEach(function(s){ s.classList.toggle("on", s === step); });
+    var idx = steps.indexOf(step) + 1;
+    capStep.textContent = "Step " + idx + " of " + steps.length + " · " + name.replace("_","-");
+    capTitle.textContent = step.querySelector("h3").textContent;
+    capText.textContent = step.dataset.cap || "";
+  }
+
+  /* The step nearest the reading line drives the stack. */
+  var ticking = false;
+  function onScroll(){
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function(){
+      ticking = false;
+      var vh = window.innerHeight;
+      var phone = window.innerWidth < 960;
+      var line = vh * (phone ? 0.7 : 0.42);
+      var best = steps[0], bestDist = Infinity;
+      steps.forEach(function(s){
+        var r = s.getBoundingClientRect();
+        var d = Math.abs(r.top - line);
+        if (r.top < line + 40 && d < bestDist){ bestDist = d; best = s; }
+      });
+      if (!best.classList.contains("on")) setActive(best);
+
+      /* Scroll progress through the timeline: separate the layers and
+         turn the stack slowly, so the map opens as the story advances. */
+      var box = stepsBox.getBoundingClientRect();
+      var total = box.height - vh * 0.6;
+      var done = Math.min(Math.max(-box.top + vh * 0.25, 0), Math.max(total, 1));
+      var p = total > 0 ? done / total : 0;
+      if (railFill) railFill.style.height = (p * 100).toFixed(1) + "%";
+      if (!reduce){
+        if (phone){
+          /* more top-down on phone: compresses each card's height and
+             spreads the layers apart, so every label stays readable */
+          stack.style.setProperty("--rz", (-26 - p * 6).toFixed(2) + "deg");
+          stack.style.setProperty("--rx", (56 + p * 4).toFixed(2) + "deg");
+        } else {
+          stack.style.setProperty("--rz", (-24 - p * 16).toFixed(2) + "deg");
+          stack.style.setProperty("--rx", (50 + p * 8).toFixed(2) + "deg");
+        }
+      }
+      if (exploded){
+        /* phone gap is capped: at desktop spacing the bottom layers
+           were pushed out of the stage and clipped while scrolling */
+        stack.style.setProperty("--gap", (phone ? 22 + p * 8 : 36 + p * 30).toFixed(1) + "px");
+      }
+    });
+  }
+  window.addEventListener("scroll", onScroll, {passive:true});
+  window.addEventListener("resize", onScroll);
+
+  /* Exploded / assembled toggle */
+  var btnExplode = document.getElementById("btn-explode");
+  btnExplode.addEventListener("click", function(){
+    exploded = !exploded;
+    btnExplode.setAttribute("aria-pressed", exploded ? "true" : "false");
+    btnExplode.textContent = exploded ? "Exploded" : "Assembled";
+    if (!exploded) stack.style.setProperty("--gap", "7px");
+    onScroll();
+  });
+
+  /* Drag to rotate (pointer events; vertical page scroll still works on touch) */
+  var dragging = false, lastX = 0, lastY = 0;
+  stage.addEventListener("pointerdown", function(e){
+    dragging = true; lastX = e.clientX; lastY = e.clientY;
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener("pointermove", function(e){
+    if (!dragging) return;
+    dragX = Math.max(-55, Math.min(55, dragX + (e.clientX - lastX) * 0.35));
+    dragY = Math.max(-28, Math.min(28, dragY - (e.clientY - lastY) * 0.25));
+    lastX = e.clientX; lastY = e.clientY;
+    stack.style.setProperty("--drag-x", dragX.toFixed(2) + "deg");
+    stack.style.setProperty("--drag-y", dragY.toFixed(2) + "deg");
+  });
+  function endDrag(){ dragging = false; }
+  stage.addEventListener("pointerup", endDrag);
+  stage.addEventListener("pointercancel", endDrag);
+
+  document.getElementById("btn-reset").addEventListener("click", function(){
+    dragX = 0; dragY = 0;
+    stack.style.setProperty("--drag-x", "0deg");
+    stack.style.setProperty("--drag-y", "0deg");
+    if (!exploded) btnExplode.click();
+    onScroll();
+  });
+
+  setActive(steps[0]);
+  onScroll();
+})();
+</script>
+</body>
+</html>

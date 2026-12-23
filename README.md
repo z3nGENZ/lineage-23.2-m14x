@@ -57,6 +57,10 @@ Full list with causes: [BUGS.md](BUGS.md)
 
 ## Porting map — building a new ROM for this phone
 
+**🌐 Live website: https://z3ngenz.github.io/lineage-23.2-m14x/** —
+open the F14 Porting Map in your browser (timeline, partition map, flash
+chain, verified vs broken). Source: [`docs/index.html`](docs/index.html).
+
 [PORTING-MAP.md](PORTING-MAP.md) is the full map: device/partition structure,
 source tree layout, every subsystem bug with root cause and fix, what to
 integrate from day one in a new ROM (Lineage, Pixel-style, or any other base),
@@ -87,6 +91,8 @@ device tree and `scripts/extract-libaresdns.sh`).
 ## Repo layout (files & folders)
 
 - `README.md` — this file: status, artifacts, warnings.
+- `docs/index.html` — F14 Porting Map website, live at
+  https://z3ngenz.github.io/lineage-23.2-m14x/
 - `PORTING-MAP.md` — full porting map for building any new ROM for m14x:
   structure, subsystem fixes, day-one checklist, verified vs unverified.
 - `BUGS.md` — point-wise bug list: symptom, log proof, root cause, fix, state.
