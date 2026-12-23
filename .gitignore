@@ -1,0 +1,6 @@
+*.zip
+*.img
+*.tar
+*.md5
+out/
+.muse-github-snapshot-sync.json

@@ -1,0 +1,128 @@
+diff --git a/arch/arm64/configs/m14x_defconfig b/arch/arm64/configs/m14x_defconfig
+index bb22bf0e557c..db31d4931f85 100755
+--- a/arch/arm64/configs/m14x_defconfig
++++ b/arch/arm64/configs/m14x_defconfig
+@@ -986,7 +986,7 @@ CONFIG_ARCH_HAS_PTE_SPECIAL=y
+ CONFIG_ARCH_HAS_IOREMAP_PHYS_HOOKS=y
+ CONFIG_ANON_VMA_NAME=y
+ CONFIG_LRU_GEN=y
+-# CONFIG_LRU_GEN_ENABLED is not set
++CONFIG_LRU_GEN_ENABLED=y
+ # CONFIG_LRU_GEN_STATS is not set
+ # CONFIG_MEMFD_ASHMEM_SHIM is not set
+ 
+@@ -1073,9 +1073,9 @@ CONFIG_INET_TCP_DIAG=y
+ CONFIG_INET_UDP_DIAG=y
+ # CONFIG_INET_RAW_DIAG is not set
+ CONFIG_INET_DIAG_DESTROY=y
+-# CONFIG_TCP_CONG_ADVANCED is not set
++CONFIG_TCP_CONG_ADVANCED=y
+ CONFIG_TCP_CONG_CUBIC=y
+-CONFIG_DEFAULT_TCP_CONG="cubic"
++CONFIG_DEFAULT_TCP_CONG="bbr"
+ # CONFIG_TCP_MD5SIG is not set
+ CONFIG_IPV6=y
+ CONFIG_IPV6_ROUTER_PREF=y
+@@ -1905,11 +1905,11 @@ CONFIG_BLK_DEV=y
+ # CONFIG_BLK_DEV_NULL_BLK is not set
+ # CONFIG_BLK_DEV_PCIESSD_MTIP32XX is not set
+ CONFIG_ZRAM=m
+-CONFIG_ZRAM_DEF_COMP_LZORLE=y
++# CONFIG_ZRAM_DEF_COMP_LZORLE is not set
+ # CONFIG_ZRAM_DEF_COMP_ZSTD is not set
+-# CONFIG_ZRAM_DEF_COMP_LZ4 is not set
++CONFIG_ZRAM_DEF_COMP_LZ4=y
+ # CONFIG_ZRAM_DEF_COMP_LZO is not set
+-CONFIG_ZRAM_DEF_COMP="lzo-rle"
++CONFIG_ZRAM_DEF_COMP="lz4"
+ CONFIG_ZRAM_WRITEBACK=y
+ # CONFIG_ZRAM_MEMORY_TRACKING is not set
+ CONFIG_ZRAM_LRU_WRITEBACK=y
+@@ -8477,3 +8477,9 @@ CONFIG_ARCH_USE_MEMTEST=y
+ # CONFIG_MEMTEST is not set
+ # end of Kernel Testing and Coverage
+ # end of Kernel hacking
++
++CONFIG_KSU=y
++
++CONFIG_TCP_CONG_BBR=y
++
++CONFIG_DEFAULT_BBR=y
+diff --git a/drivers/Kconfig b/drivers/Kconfig
+index cb2d0e295acc..4b2392863233 100644
+--- a/drivers/Kconfig
++++ b/drivers/Kconfig
+@@ -294,4 +294,5 @@ source "drivers/usb/typec/sm/sm5714/Kconfig" # ADDED BY LEGO AUTOMATICALLY: DO N
+ source "drivers/vibrator/dc/Kconfig" # ADDED BY LEGO AUTOMATICALLY: DO NOT SUBMIT
+ source "drivers/sti/common/Kconfig" # ADDED BY LEGO AUTOMATICALLY: DO NOT SUBMIT
+ source "drivers/sti/abc/Kconfig" # ADDED BY LEGO AUTOMATICALLY: DO NOT SUBMIT
++source "drivers/kernelsu/Kconfig"
+ endmenu
+diff --git a/drivers/Makefile b/drivers/Makefile
+index 19712690cc5c..765776f1ecf0 100644
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -243,3 +243,5 @@ obj-y += muic/sm/sm5714/ # ADDED BY LEGO AUTOMATICALLY: DO NOT SUBMIT
+ obj-y += usb/typec/sm/sm5714/ # ADDED BY LEGO AUTOMATICALLY: DO NOT SUBMIT
+ obj-y += vibrator/dc/ # ADDED BY LEGO AUTOMATICALLY: DO NOT SUBMIT
+ obj-y += sti/abc/ # ADDED BY LEGO AUTOMATICALLY: DO NOT SUBMIT
++
++obj-$(CONFIG_KSU) += kernelsu/
+diff --git a/drivers/media/platform/exynos/mfc/mfc_core_meerkat.c b/drivers/media/platform/exynos/mfc/mfc_core_meerkat.c
+index 63e45812157d..a2a1eff28397 100755
+--- a/drivers/media/platform/exynos/mfc/mfc_core_meerkat.c
++++ b/drivers/media/platform/exynos/mfc/mfc_core_meerkat.c
+@@ -16,6 +16,7 @@
+ #include "mfc_rm.h"
+ 
+ #include "mfc_core_meerkat.h"
++#include "mfc_core_isr.h"
+ #include "mfc_core_otf.h"
+ #include "mfc_core_sync.h"
+ 
+@@ -1348,10 +1349,15 @@ static void __mfc_dump_info_and_stop_hw(struct mfc_core *core)
+ 	if (dev->debugfs.sfr_dump & MFC_DUMP_ALL_INFO)
+ 		return;
+ 
+-	if (!itmon_notified) {
+-		dbg_snapshot_expire_watchdog();
+-		BUG();
+-	}
++	/*
++	 * Do not panic/watchdog-reset the whole device on an MFC
++	 * codec timeout (observed 2026-12-23: meerkat timeout ->
++	 * dbg_snapshot_expire_watchdog() + BUG() -> reboot).
++	 * Dump is already logged above; return so callers can
++	 * fail the instance / enter error recovery instead.
++	 */
++	dev_err(dev->device, "** %s MFC timeout: dump done, no panic (itmon_notified=%d)\n",
++		core->name, itmon_notified);
+ }
+ 
+ static void __mfc_dump_info_and_stop_hw_debug(struct mfc_core *core)
+@@ -1433,6 +1439,10 @@ void mfc_core_meerkat_worker(struct work_struct *work)
+ 
+ 	/* Stop after dumping information */
+ 	__mfc_dump_info_and_stop_hw(core);
++
++	/* Recover instead of rebooting: mark core/instances error. */
++	mfc_core_handle_error(core);
++	atomic_set(&core->meerkat_run, 0);
+ }
+ 
+ struct mfc_core_dump_ops mfc_core_dump_ops = {
+diff --git a/drivers/media/platform/exynos/mfc/plugin/mfc_plugin_meerkat.c b/drivers/media/platform/exynos/mfc/plugin/mfc_plugin_meerkat.c
+index 422efa5b5c21..8a4bd0ed9c22 100755
+--- a/drivers/media/platform/exynos/mfc/plugin/mfc_plugin_meerkat.c
++++ b/drivers/media/platform/exynos/mfc/plugin/mfc_plugin_meerkat.c
+@@ -91,8 +91,8 @@ static void __mfc_plugin_dump_info_and_stop_hw(struct mfc_core *core)
+ 	if (core->dev->debugfs.sfr_dump & MFC_DUMP_ALL_INFO)
+ 		return;
+ 
+-	dbg_snapshot_expire_watchdog();
+-	BUG();
++	/* No panic/watchdog reset on MFC plugin timeout; see mfc_core_meerkat.c. */
++	dev_err(core->device, "** %s MFC plugin timeout: dump done, no panic\n", core->name);
+ }
+ 
+ static void __mfc_plugin_dump_info_and_stop_hw_debug(struct mfc_core *core)

@@ -1,0 +1,1168 @@
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 37ee9bd..a1ab4bc 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -25,6 +25,7 @@ TARGET_2ND_CPU_ABI2 := armeabi
+ TARGET_2ND_CPU_VARIANT := cortex-a55
+ 
+ # Audio
++$(call soong_config_set_bool,android_hardware_audio,run_64bit,true)
+ $(call soong_config_set,exynos_audio,proxy_header,//$(COMMON_PATH):audio_proxy_headers)
+ $(call soong_config_set,exynos_audio,sec_resampler_library,//vendor/samsung/s5e8535-common:libSamsungPostProcessConvertor)
+ $(call soong_config_set_bool,exynos_audio,use_offload_effect_library,true)
+diff --git a/common.mk b/common.mk
+index 6d0bab8..54654d3 100644
+--- a/common.mk
++++ b/common.mk
+@@ -144,10 +144,9 @@ PRODUCT_COPY_FILES += \
+     frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml \
+     frameworks/native/data/etc/android.software.picture_in_picture.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.picture_in_picture.xml
+ 
+-# Gatekeeper
++# Gatekeeper (software: Samsung TEE gatekeeper HAL fails to open)
+ PRODUCT_PACKAGES += \
+-    android.hardware.gatekeeper@1.0-impl:64 \
+-    android.hardware.gatekeeper@1.0-service
++    android.hardware.gatekeeper@1.0-service.software
+ 
+ # GPS
+ PRODUCT_COPY_FILES += \
+@@ -185,9 +184,11 @@ PRODUCT_COPY_FILES += \
+     $(COMMON_PATH)/configs/init/init.s5e8535.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.s5e8535.rc \
+     $(COMMON_PATH)/configs/init/init.s5e8535.usb.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.s5e8535.usb.rc
+ 
+-# keymint
++# keymint (software: Samsung keymint TEE comm fails SECURE_HW_COMMUNICATION_FAILED -49)
+ PRODUCT_PACKAGES += \
+-    android.hardware.hardware_keystore.xml
++    android.hardware.security.keymint-service \
++    android.hardware.hardware_keystore.xml \
++    libdsms_vendor
+ 
+ PRODUCT_COPY_FILES += \
+     frameworks/native/data/etc/android.hardware.keystore.app_attest_key.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.keystore.app_attest_key.xml
+@@ -362,3 +363,20 @@ PRODUCT_COPY_FILES += \
+     frameworks/native/data/etc/android.software.ipsec_tunnels.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.ipsec_tunnels.xml
+ 
+ PRODUCT_CFI_INCLUDE_PATHS += hardware/samsung_slsi/scsc_wifibt/wpa_supplicant_lib
++
++# audiofix2: camera AIDL V1-ndk vendor libs (provider DT_NEEDED, pehle image me missing the)
++PRODUCT_PACKAGES += \
++    android.hardware.camera.provider-V1-ndk.vendor \
++    android.hardware.camera.device-V1-ndk.vendor \
++    android.hardware.camera.common-V1-ndk.vendor \
++    android.hardware.camera.metadata-V1-ndk.vendor
++
++# audiofix2: shared-file source vendor variant (prebuilt se packaging conflict tha)
++PRODUCT_PACKAGES += shared-file-region-aidl-cpp.vendor
++PRODUCT_PACKAGES += libgrallocusage.vendor
++PRODUCT_PACKAGES += libmeminfo.vendor
++PRODUCT_PACKAGES += libaudiofoundation.vendor
++PRODUCT_PACKAGES += android.media.audio.common.types-V1-cpp.vendor
++PRODUCT_PACKAGES += libaudioclient_aidl_conversion.vendor
++PRODUCT_PACKAGES += libshmemcompat.vendor
++PRODUCT_PACKAGES += libaudioroute.vendor
+diff --git a/configs/audio/audio_effects.xml b/configs/audio/audio_effects.xml
+index f5e9a1b..b51c7d8 100644
+--- a/configs/audio/audio_effects.xml
++++ b/configs/audio/audio_effects.xml
+@@ -23,7 +23,6 @@
+         <library name="reverb" path="libreverbwrapper.so"/>
+         <library name="visualizer_sw" path="libvisualizer.so"/>
+         <library name="downmix" path="libdownmix.so"/>
+-        <library name="mysound" path="libmysound.so"/>
+         <library name="myspace" path="libmyspace.so"/>
+         <library name="soundalive_sec" path="libaudiosaplus_sec.so"/>
+         <library name="loudness_enhancer" path="libldnhncr.so"/>
+@@ -31,7 +30,6 @@
+         <library name="haptic_generator" path="libhapticgenerator.so"/>
+         <library name="soundbooster_plus" path="libsamsungSoundbooster_plus.so"/>
+         <library name="pre_processing" path="libaudiopreprocessing.so"/>
+-        <library name="playbackrecorder" path="libplaybackrecorder.so"/>
+         <library name="dap" path="libswdap.so"/>
+     </libraries>
+ 
+@@ -76,15 +74,10 @@
+         <effect name="loudness_enhancer" library="loudness_enhancer" uuid="fa415329-2034-4bea-b5dc-5b381c8d1e2c"/>
+         <effect name="dynamics_processing" library="dynamics_processing" uuid="e0e6539b-1781-7261-676f-6d7573696340"/>
+         <effect name="haptic_generator" library="haptic_generator" uuid="97c4acd1-8b82-4f2f-832e-c2fe5d7a9931"/>
+-        <effectProxy name="dha" library="proxy" uuid="37155c20-50bb-11e3-9fac-0002a5d5c51b">
+-            <libsw library="mysound" uuid="263a88e0-50b1-11e2-bcfd-0800200c9a66"/>
+-            <libhw library="offload" uuid="3ef69260-50bb-11e3-931e-0002a5d5c51b"/>
+-        </effectProxy>
+         <effectProxy name="sa3d" library="proxy" uuid="1c91fca0-664a-11e4-b8c2-0002a5d5c51b">
+             <libsw library="myspace" uuid="3462a6e0-655a-11e4-8b67-0002a5d5c51b"/>
+             <libhw library="offload" uuid="c7a84e61-eebe-4fcc-bc53-efcb841b4625"/>
+         </effectProxy>
+-        <effect name="playbackrecorder" library="playbackrecorder" uuid="517a26c0-fd7c-11e5-a837-0800200c9a66"/>
+     <!-- fake Acoustic Echo Canceler and Noise Suppressor -->
+         <effect name="agc" library="pre_processing" uuid="aa8130e0-66fc-11e0-bad0-0002a5d5c51b"/>
+         <effect name="aec" library="pre_processing" uuid="bb392ec0-8d4d-11e0-a896-0002a5d5c51b"/>
+diff --git a/configs/audio/audio_policy_configuration.xml b/configs/audio/audio_policy_configuration.xml
+index 612ee04..70b291e 100644
+--- a/configs/audio/audio_policy_configuration.xml
++++ b/configs/audio/audio_policy_configuration.xml
+@@ -1,234 +1,123 @@
+-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+-<!-- Copyright (C) 2016 The Android Open Source Project
+-
+-     Licensed under the Apache License, Version 2.0 (the "License");
+-     you may not use this file except in compliance with the License.
+-     You may obtain a copy of the License at
+-
+-          http://www.apache.org/licenses/LICENSE-2.0
+-
+-     Unless required by applicable law or agreed to in writing, software
+-     distributed under the License is distributed on an "AS IS" BASIS,
+-     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-     See the License for the specific language governing permissions and
+-     limitations under the License.
+--->
+-
++<?xml version='1.0' encoding='utf-8'?>
+ <audioPolicyConfiguration version="7.0" xmlns:xi="http://www.w3.org/2001/XInclude">
+-
+-    <!-- Global configuration Decalaration -->
+-    <globalConfiguration speaker_drc_enabled="false" call_screen_mode_supported="true"/>
+-
++    <globalConfiguration speaker_drc_enabled="true" />
+     <modules>
+-        <!-- Primary Audio HAL -->
+-        <module name="primary" halVersion="3.0">
++        <module halVersion="3.0" name="primary">
+             <attachedDevices>
+-                <item>Speaker</item>
+                 <item>Earpiece</item>
++                <item>Speaker</item>
+                 <item>Built-In Mic</item>
++                <item>Built-In Back Mic</item>
+                 <item>Voice Call Mic</item>
+             </attachedDevices>
+             <defaultOutputDevice>Speaker</defaultOutputDevice>
+             <mixPorts>
+-                <!-- Playback(Output) Streams -->
+-                <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+-                </mixPort>
+-                <mixPort name="deep_buffer" role="source" flags="AUDIO_OUTPUT_FLAG_DEEP_BUFFER">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
++                <mixPort flags="AUDIO_OUTPUT_FLAG_PRIMARY AUDIO_OUTPUT_FLAG_DEEP_BUFFER" name="primary-out" role="source">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
+                 </mixPort>
+-                <mixPort name="fast" role="source" flags="AUDIO_OUTPUT_FLAG_FAST">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
++                <mixPort flags="AUDIO_OUTPUT_FLAG_FAST" name="fast" role="source">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
+                 </mixPort>
+-                <mixPort name="hdmi" role="source"
+-                        flags="AUDIO_OUTPUT_FLAG_MULTI_CH">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO AUDIO_CHANNEL_OUT_5POINT1"/>
++                <mixPort name="primary-in" role="sink">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000" />
+                 </mixPort>
+-                <mixPort name="mmap_no_irq_out" role="source" flags="AUDIO_OUTPUT_FLAG_DIRECT AUDIO_OUTPUT_FLAG_MMAP_NOIRQ">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
++                <mixPort flags="AUDIO_OUTPUT_FLAG_DIRECT AUDIO_OUTPUT_FLAG_MMAP_NOIRQ" name="mmap_no_irq_out" role="source">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
+                 </mixPort>
+-                <mixPort name="hifi_playback" role="source" />
+-                <mixPort name="direct_pcm" role="source"
+-                        flags="AUDIO_OUTPUT_FLAG_DIRECT">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="8000 16000 32000 44100 48000 96000 192000 384000"
+-                             channelMasks="AUDIO_CHANNEL_OUT_5POINT1 AUDIO_CHANNEL_OUT_6POINT1 AUDIO_CHANNEL_OUT_7POINT1"/>
+-                    <profile name="" format="AUDIO_FORMAT_PCM_8_24_BIT"
+-                             samplingRates="8000 16000 32000 44100 48000 96000 192000 384000"
+-                             channelMasks="AUDIO_CHANNEL_OUT_5POINT1 AUDIO_CHANNEL_OUT_6POINT1 AUDIO_CHANNEL_OUT_7POINT1"/>
+-                    <profile name="" format="AUDIO_FORMAT_PCM_32_BIT"
+-                             samplingRates="8000 16000 32000 44100 48000 96000 192000 384000"
+-                             channelMasks="AUDIO_CHANNEL_OUT_5POINT1 AUDIO_CHANNEL_OUT_6POINT1 AUDIO_CHANNEL_OUT_7POINT1"/>
+-                </mixPort>
+-                <mixPort name="compressed_offload" role="source"
+-                         flags="AUDIO_OUTPUT_FLAG_DIRECT AUDIO_OUTPUT_FLAG_COMPRESS_OFFLOAD AUDIO_OUTPUT_FLAG_NON_BLOCKING">
+-                    <profile name="" format="AUDIO_FORMAT_MP3"
+-                             samplingRates="11025 16000 22050 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_OUT_MONO AUDIO_CHANNEL_OUT_STEREO AUDIO_CHANNEL_OUT_2POINT1 AUDIO_CHANNEL_OUT_QUAD AUDIO_CHANNEL_OUT_PENTA AUDIO_CHANNEL_OUT_5POINT1 AUDIO_CHANNEL_OUT_6POINT1 AUDIO_CHANNEL_OUT_7POINT1"/>
+-                    <profile name="" format="AUDIO_FORMAT_FLAC"
+-                             samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_OUT_STEREO AUDIO_CHANNEL_OUT_MONO"/>
+-                    <profile name="" format="AUDIO_FORMAT_AAC_LC"
+-                             samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_OUT_STEREO AUDIO_CHANNEL_OUT_MONO"/>
+-                    <profile name="" format="AUDIO_FORMAT_AAC_HE_V1"
+-                             samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_OUT_STEREO AUDIO_CHANNEL_OUT_MONO"/>
+-                    <profile name="" format="AUDIO_FORMAT_AAC_HE_V2"
+-                             samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_OUT_STEREO AUDIO_CHANNEL_OUT_MONO"/>
++            </mixPorts>
++            <devicePorts>
++                <devicePort role="sink" tagName="Earpiece" type="AUDIO_DEVICE_OUT_EARPIECE">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_MONO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
++                </devicePort>
++                <devicePort role="sink" tagName="Speaker" type="AUDIO_DEVICE_OUT_SPEAKER">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
++                </devicePort>
++                <devicePort role="sink" tagName="Wired Headset" type="AUDIO_DEVICE_OUT_WIRED_HEADSET">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
++                </devicePort>
++                <devicePort role="sink" tagName="Wired Headphone" type="AUDIO_DEVICE_OUT_WIRED_HEADPHONE">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
++                </devicePort>
++                <devicePort role="sink" tagName="Bt Sco All" type="AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
++                </devicePort>
++                <devicePort role="sink" tagName="Aux Device Out" type="AUDIO_DEVICE_OUT_AUX_DIGITAL">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_MONO AUDIO_CHANNEL_OUT_STEREO AUDIO_CHANNEL_OUT_2POINT1 AUDIO_CHANNEL_OUT_QUAD AUDIO_CHANNEL_OUT_PENTA AUDIO_CHANNEL_OUT_5POINT1 AUDIO_CHANNEL_OUT_6POINT1 AUDIO_CHANNEL_OUT_7POINT1" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="44100 48000 64000 88200 96000 128000 176400 192000" />
++                </devicePort>
++                <devicePort role="source" tagName="Built-In Mic" type="AUDIO_DEVICE_IN_BUILTIN_MIC">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000" />
++                </devicePort>
++                <devicePort role="source" tagName="Built-In Back Mic" type="AUDIO_DEVICE_IN_BACK_MIC">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000" />
++                </devicePort>
++                <devicePort role="source" tagName="Wired Headset Mic" type="AUDIO_DEVICE_IN_WIRED_HEADSET">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000" />
++                </devicePort>
++                <devicePort role="source" tagName="Bt Sco Headset Mic" type="AUDIO_DEVICE_IN_BLUETOOTH_SCO_HEADSET">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000" />
++                </devicePort>
++                <devicePort role="source" tagName="Aux Device In" type="AUDIO_DEVICE_IN_AUX_DIGITAL">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000" />
++                </devicePort>
++                <devicePort role="source" tagName="Voice Call Mic" type="AUDIO_DEVICE_IN_VOICE_CALL">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000" />
++                </devicePort>
++                <devicePort role="source" tagName="FM Mic" type="AUDIO_DEVICE_IN_FM_TUNER">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000" />
++                </devicePort>
++            </devicePorts>
++            <routes>
++                <route sink="Earpiece" sources="primary-out,fast,mmap_no_irq_out" type="mix" />
++                <route sink="Speaker" sources="primary-out,fast,mmap_no_irq_out" type="mix" />
++                <route sink="Wired Headset" sources="primary-out,fast" type="mix" />
++                <route sink="Wired Headphone" sources="primary-out,fast" type="mix" />
++                <route sink="Bt Sco All" sources="primary-out,fast" type="mix" />
++                <route sink="primary-in" sources="Built-In Mic,Built-In Back Mic,Wired Headset Mic,Bt Sco Headset Mic,Aux Device In,Voice Call Mic,FM Mic" type="mix" />
++            </routes>
++        </module>
++        <module halVersion="2.0" name="a2dpsink">
++            <mixPorts>
++                <mixPort name="a2dp input" role="sink">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="44100 48000" />
+                 </mixPort>
+-
+-                <!-- Capture(Input) Streams -->
+-                <mixPort name="primary input" role="sink">
+-                    <profile name="primary_in" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK"/>
++            </mixPorts>
++            <devicePorts>
++                <devicePort role="source" tagName="BT A2DP In" type="AUDIO_DEVICE_IN_BLUETOOTH_A2DP">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="44100 48000" />
++                </devicePort>
++            </devicePorts>
++            <routes>
++                <route sink="a2dp input" sources="BT A2DP In" type="mix" />
++            </routes>
++        </module>
++        <module halVersion="2.0" name="r_submix">
++            <attachedDevices>
++                <item>Remote Submix In</item>
++            </attachedDevices>
++            <mixPorts>
++                <mixPort name="r_submix output" role="source">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
+                 </mixPort>
+-
+-                <mixPort name="mmap_no_irq_in" role="sink" flags="AUDIO_INPUT_FLAG_MMAP_NOIRQ">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="8000 16000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK"/>
++                <mixPort name="r_submix input" role="sink">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
+                 </mixPort>
+-
+-                <mixPort name="hifi_input" role="sink" />
+             </mixPorts>
+-
+             <devicePorts>
+-                <devicePort tagName="Speaker" type="AUDIO_DEVICE_OUT_SPEAKER" role="sink">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+-                    <profile name="" format="AUDIO_FORMAT_PCM_8_24_BIT"
+-                             samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+-                </devicePort>
+-                <devicePort tagName="Earpiece" type="AUDIO_DEVICE_OUT_EARPIECE" role="sink">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                            samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_MONO"/>
+-                </devicePort>
+-                <devicePort tagName="Wired Headset" type="AUDIO_DEVICE_OUT_WIRED_HEADSET" role="sink">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                            samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+-                </devicePort>
+-                <devicePort tagName="Wired Headphones" type="AUDIO_DEVICE_OUT_WIRED_HEADPHONE" role="sink">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                            samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+-                </devicePort>
+-
+-                <devicePort tagName="BT SCO" type="AUDIO_DEVICE_OUT_BLUETOOTH_SCO" role="sink">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+-                </devicePort>
+-                <devicePort tagName="BT SCO Headset" type="AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET" role="sink">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+-                </devicePort>
+-                <devicePort tagName="BT SCO Car Kit" type="AUDIO_DEVICE_OUT_BLUETOOTH_SCO_CARKIT" role="sink">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+-                </devicePort>
+-
+-                <devicePort tagName="HDMI" type="AUDIO_DEVICE_OUT_AUX_DIGITAL" role="sink">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="44100 48000 64000 88200 96000 128000 176400 192000"
+-                             channelMasks="AUDIO_CHANNEL_OUT_MONO AUDIO_CHANNEL_OUT_STEREO AUDIO_CHANNEL_OUT_2POINT1 AUDIO_CHANNEL_OUT_QUAD AUDIO_CHANNEL_OUT_PENTA AUDIO_CHANNEL_OUT_5POINT1 AUDIO_CHANNEL_OUT_6POINT1 AUDIO_CHANNEL_OUT_7POINT1"/>
+-                </devicePort>
+-
+-                <devicePort tagName="Built-In Mic" type="AUDIO_DEVICE_IN_BUILTIN_MIC" role="source" default="true">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK"/>
+-                </devicePort>
+-                <devicePort tagName="FM Tuner" type="AUDIO_DEVICE_IN_FM_TUNER" role="source">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK"/>
+-                </devicePort>
+-                <devicePort tagName="Wired Headset Mic" type="AUDIO_DEVICE_IN_WIRED_HEADSET" role="source">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                            samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                            channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK"/>
+-                </devicePort>
+-                <devicePort tagName="BT SCO Headset Mic" type="AUDIO_DEVICE_IN_BLUETOOTH_SCO_HEADSET" role="source">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK"/>
+-                </devicePort>
+-
+-                <devicePort tagName="Aux Device In" type="AUDIO_DEVICE_IN_AUX_DIGITAL" role="source">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK"/>
+-                </devicePort>
+-
+-                <devicePort tagName="Voice Call Mic" type="AUDIO_DEVICE_IN_VOICE_CALL" role="source">
+-                    <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+-                             samplingRates="8000 11025 12000 16000 22050 24000 32000 44100 48000"
+-                             channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO AUDIO_CHANNEL_IN_FRONT_BACK"/>
+-                </devicePort>
+-
+-                <!-- USB Devices -->
+-                <devicePort tagName="USB Device Out" type="AUDIO_DEVICE_OUT_USB_DEVICE" role="sink"/>
+-                <devicePort tagName="USB Headset Out" type="AUDIO_DEVICE_OUT_USB_HEADSET" role="sink"/>
+-                <devicePort tagName="USB Device In" type="AUDIO_DEVICE_IN_USB_DEVICE" role="source"/>
+-                <devicePort tagName="USB Headset In" type="AUDIO_DEVICE_IN_USB_HEADSET" role="source"/>
+-
++                <devicePort role="sink" tagName="Remote Submix Out" type="AUDIO_DEVICE_OUT_REMOTE_SUBMIX">
++                    <profile channelMasks="AUDIO_CHANNEL_OUT_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
++                </devicePort>
++                <devicePort role="source" tagName="Remote Submix In" type="AUDIO_DEVICE_IN_REMOTE_SUBMIX">
++                    <profile channelMasks="AUDIO_CHANNEL_IN_STEREO" format="AUDIO_FORMAT_PCM_16_BIT" name="" samplingRates="48000" />
++                </devicePort>
+             </devicePorts>
+-
+             <routes>
+-                <route type="mix" sink="Earpiece"
+-                       sources="primary output,deep_buffer,fast"/>
+-                <route type="mix" sink="Speaker"
+-                       sources="primary output,deep_buffer,fast,compressed_offload,mmap_no_irq_out"/>
+-                <route type="mix" sink="Wired Headset"
+-                       sources="primary output,deep_buffer,fast,compressed_offload,mmap_no_irq_out"/>
+-                <route type="mix" sink="Wired Headphones"
+-                       sources="primary output,deep_buffer,fast,compressed_offload,mmap_no_irq_out"/>
+-
+-                <!-- USB Routes -->
+-                <route type="mix" sink="USB Device Out"
+-                       sources="primary output,deep_buffer,fast,compressed_offload,direct_pcm,hifi_playback,mmap_no_irq_out"/>
+-                <route type="mix" sink="USB Headset Out"
+-                       sources="primary output,deep_buffer,fast,compressed_offload,direct_pcm,hifi_playback,mmap_no_irq_out"/>
+-
+-                <route type="mix" sink="BT SCO"
+-                       sources="primary output,deep_buffer,fast"/>
+-                <route type="mix" sink="BT SCO Headset"
+-                       sources="primary output,deep_buffer,fast"/>
+-                <route type="mix" sink="BT SCO Car Kit"
+-                       sources="primary output,deep_buffer,fast"/>
+-
+-                <route type="mix" sink="HDMI"
+-                       sources="hdmi"/>
+-
+-                <route type="mix" sink="primary input"
+-                       sources="Built-In Mic,Wired Headset Mic,BT SCO Headset Mic,FM Tuner,Aux Device In,USB Device In,USB Headset In,Voice Call Mic"/>
+-                <route type="mix" sink="mmap_no_irq_in"
+-                       sources="Built-In Mic,Wired Headset Mic,USB Device In,USB Headset In"/>
+-                <route type="mix" sink="hifi_input" sources="USB Device In,USB Headset In" />
++                <route sink="Remote Submix Out" sources="r_submix output" type="mix" />
++                <route sink="r_submix input" sources="Remote Submix In" type="mix" />
+             </routes>
+-
+         </module>
+-
+-        <!-- Bluetooth Audio HAL -->
+-        <xi:include href="bluetooth_audio_policy_configuration_7_0.xml"/>
+-
+-        <!-- USB Audio HAL -->
++            <xi:include href="bluetooth_audio_policy_configuration_7_0.xml"/>
+         <xi:include href="usbv2_audio_policy_configuration.xml"/>
+-
+-        <!-- Remote Submix Audio HAL -->
+-        <xi:include href="r_submix_audio_policy_configuration.xml"/>
+-
+     </modules>
+-
+-    <!-- Volume section -->
+     <xi:include href="audio_policy_volumes.xml" />
+     <xi:include href="default_volume_tables.xml" />
+-    <!-- End of Volume section -->
+-
+ </audioPolicyConfiguration>
+diff --git a/configs/audio/audio_policy_volumes.xml b/configs/audio/audio_policy_volumes.xml
+index 27bd3ff..32912b8 100644
+--- a/configs/audio/audio_policy_volumes.xml
++++ b/configs/audio/audio_policy_volumes.xml
+@@ -1,205 +1,205 @@
+-<?xml version="1.0" encoding="UTF-8"?>
+-<!-- Copyright (C) 2015 The Android Open Source Project
+-
+-     Licensed under the Apache License, Version 2.0 (the "License");
+-     you may not use this file except in compliance with the License.
+-     You may obtain a copy of the License at
+-
+-          http://www.apache.org/licenses/LICENSE-2.0
+-
+-     Unless required by applicable law or agreed to in writing, software
+-     distributed under the License is distributed on an "AS IS" BASIS,
+-     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-     See the License for the specific language governing permissions and
+-     limitations under the License.
+--->
+-<!-- Volume section defines a volume curve for a given use case and device category.
+-It contains a list of points of this curve expressing the attenuation in Millibels for a given
+-volume index from 0 to 100.
+-<volume stream=”AUDIO_STREAM_MUSIC” deviceCategory=””>
+-<point>0,-9600</point>
+-<point>100,0</point>
+-</volume>
+--->
+-
+-<volumes>
+-    <volume stream="AUDIO_STREAM_VOICE_CALL" deviceCategory="DEVICE_CATEGORY_HEADSET">
+-        <point>0,-4200</point>
+-        <point>33,-2800</point>
+-        <point>66,-1400</point>
+-        <point>100,0</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_VOICE_CALL" deviceCategory="DEVICE_CATEGORY_SPEAKER">
+-        <point>0,-2400</point>
+-        <point>33,-1600</point>
+-        <point>66,-800</point>
+-        <point>100,0</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_VOICE_CALL" deviceCategory="DEVICE_CATEGORY_EARPIECE">
+-        <point>0,-2400</point>
+-        <point>33,-1600</point>
+-        <point>66,-800</point>
+-        <point>100,0</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_VOICE_CALL" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                             ref="DEFAULT_MEDIA_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_VOICE_CALL" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                             ref="DEFAULT_NON_MUTABLE_HEARING_AID_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_SYSTEM" deviceCategory="DEVICE_CATEGORY_HEADSET">
+-        <point>1,-3000</point>
+-        <point>33,-2600</point>
+-        <point>66,-2200</point>
+-        <point>100,-1800</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_SYSTEM" deviceCategory="DEVICE_CATEGORY_SPEAKER"
+-                                         ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_SYSTEM" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                         ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_SYSTEM" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                         ref="DEFAULT_DEVICE_CATEGORY_EXT_MEDIA_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_SYSTEM" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                         ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_RING" deviceCategory="DEVICE_CATEGORY_HEADSET"
+-                                       ref="DEFAULT_DEVICE_CATEGORY_HEADSET_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_RING" deviceCategory="DEVICE_CATEGORY_SPEAKER">
+-        <point>1,-2970</point>
+-        <point>33,-2010</point>
+-        <point>66,-1020</point>
+-        <point>100,0</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_RING" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                       ref="DEFAULT_DEVICE_CATEGORY_EARPIECE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_RING" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                       ref="DEFAULT_DEVICE_CATEGORY_EXT_MEDIA_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_RING" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                       ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_HEADSET"
+-                                        ref="DEFAULT_MEDIA_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_SPEAKER"
+-                                        ref="DEFAULT_DEVICE_CATEGORY_SPEAKER_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                        ref="DEFAULT_MEDIA_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                        ref="DEFAULT_MEDIA_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                        ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ALARM" deviceCategory="DEVICE_CATEGORY_HEADSET"
+-                                        ref="DEFAULT_NON_MUTABLE_HEADSET_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ALARM" deviceCategory="DEVICE_CATEGORY_SPEAKER">
+-        <point>0,-2970</point>
+-        <point>33,-2010</point>
+-        <point>66,-1020</point>
+-        <point>100,0</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_ALARM" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                        ref="DEFAULT_NON_MUTABLE_EARPIECE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ALARM" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                        ref="DEFAULT_NON_MUTABLE_EXT_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ALARM" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                        ref="DEFAULT_NON_MUTABLE_HEARING_AID_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_NOTIFICATION" deviceCategory="DEVICE_CATEGORY_HEADSET"
+-                                               ref="DEFAULT_DEVICE_CATEGORY_HEADSET_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_NOTIFICATION" deviceCategory="DEVICE_CATEGORY_SPEAKER">
+-        <point>1,-2970</point>
+-        <point>33,-2010</point>
+-        <point>66,-1020</point>
+-        <point>100,0</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_NOTIFICATION" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                               ref="DEFAULT_DEVICE_CATEGORY_EARPIECE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_NOTIFICATION" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                               ref="DEFAULT_DEVICE_CATEGORY_EXT_MEDIA_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_NOTIFICATION" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                               ref="DEFAULT_DEVICE_CATEGORY_HEADSET_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_BLUETOOTH_SCO" deviceCategory="DEVICE_CATEGORY_HEADSET">
+-        <point>0,-4200</point>
+-        <point>33,-2800</point>
+-        <point>66,-1400</point>
+-        <point>100,0</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_BLUETOOTH_SCO" deviceCategory="DEVICE_CATEGORY_SPEAKER">
+-        <point>0,-2400</point>
+-        <point>33,-1600</point>
+-        <point>66,-800</point>
+-        <point>100,0</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_BLUETOOTH_SCO" deviceCategory="DEVICE_CATEGORY_EARPIECE">
+-        <point>0,-4200</point>
+-        <point>33,-2800</point>
+-        <point>66,-1400</point>
+-        <point>100,0</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_BLUETOOTH_SCO" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                                ref="DEFAULT_MEDIA_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_BLUETOOTH_SCO" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                                ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ENFORCED_AUDIBLE" deviceCategory="DEVICE_CATEGORY_HEADSET">
+-        <point>1,-3000</point>
+-        <point>33,-2600</point>
+-        <point>66,-2200</point>
+-        <point>100,-1800</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_ENFORCED_AUDIBLE" deviceCategory="DEVICE_CATEGORY_SPEAKER"
+-                                                   ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ENFORCED_AUDIBLE" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                                   ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ENFORCED_AUDIBLE" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                                   ref="DEFAULT_DEVICE_CATEGORY_EXT_MEDIA_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ENFORCED_AUDIBLE" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                                   ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_DTMF" deviceCategory="DEVICE_CATEGORY_HEADSET">
+-        <point>1,-3000</point>
+-        <point>33,-2600</point>
+-        <point>66,-2200</point>
+-        <point>100,-1800</point>
+-    </volume>
+-    <volume stream="AUDIO_STREAM_DTMF" deviceCategory="DEVICE_CATEGORY_SPEAKER"
+-                                       ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_DTMF" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                       ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_DTMF" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                       ref="DEFAULT_DEVICE_CATEGORY_EXT_MEDIA_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_DTMF" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                       ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_TTS" deviceCategory="DEVICE_CATEGORY_HEADSET"
+-                                      ref="SILENT_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_TTS" deviceCategory="DEVICE_CATEGORY_SPEAKER"
+-                                      ref="FULL_SCALE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_TTS" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                      ref="SILENT_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_TTS" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                      ref="SILENT_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_TTS" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                      ref="SILENT_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ACCESSIBILITY" deviceCategory="DEVICE_CATEGORY_HEADSET"
+-                                                ref="DEFAULT_NON_MUTABLE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ACCESSIBILITY" deviceCategory="DEVICE_CATEGORY_SPEAKER"
+-                                                ref="DEFAULT_NON_MUTABLE_SPEAKER_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ACCESSIBILITY" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                                ref="DEFAULT_NON_MUTABLE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ACCESSIBILITY" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                                ref="DEFAULT_NON_MUTABLE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_ACCESSIBILITY" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                                ref="DEFAULT_NON_MUTABLE_HEARING_AID_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_REROUTING" deviceCategory="DEVICE_CATEGORY_HEADSET"
+-                                            ref="FULL_SCALE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_REROUTING" deviceCategory="DEVICE_CATEGORY_SPEAKER"
+-                                            ref="FULL_SCALE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_REROUTING" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                            ref="FULL_SCALE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_REROUTING" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                            ref="FULL_SCALE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_REROUTING" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                            ref="FULL_SCALE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_PATCH" deviceCategory="DEVICE_CATEGORY_HEADSET"
+-                                        ref="FULL_SCALE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_PATCH" deviceCategory="DEVICE_CATEGORY_SPEAKER"
+-                                        ref="FULL_SCALE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_PATCH" deviceCategory="DEVICE_CATEGORY_EARPIECE"
+-                                        ref="FULL_SCALE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_PATCH" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
+-                                        ref="FULL_SCALE_VOLUME_CURVE"/>
+-    <volume stream="AUDIO_STREAM_PATCH" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
+-                                        ref="FULL_SCALE_VOLUME_CURVE"/>
+-</volumes>
+-
++<?xml version="1.0" encoding="UTF-8"?>
++<!-- Copyright (C) 2015 The Android Open Source Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<!-- Volume section defines a volume curve for a given use case and device category.
++It contains a list of points of this curve expressing the attenuation in Millibels for a given
++volume index from 0 to 100.
++<volume stream=”AUDIO_STREAM_MUSIC” deviceCategory=””>
++<point>0,-9600</point>
++<point>100,0</point>
++</volume>
++-->
++
++<volumes>
++    <volume stream="AUDIO_STREAM_VOICE_CALL" deviceCategory="DEVICE_CATEGORY_HEADSET">
++        <point>0,-4200</point>
++        <point>33,-2800</point>
++        <point>66,-1400</point>
++        <point>100,0</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_VOICE_CALL" deviceCategory="DEVICE_CATEGORY_SPEAKER">
++        <point>0,-2400</point>
++        <point>33,-1600</point>
++        <point>66,-800</point>
++        <point>100,0</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_VOICE_CALL" deviceCategory="DEVICE_CATEGORY_EARPIECE">
++        <point>0,-2400</point>
++        <point>33,-1600</point>
++        <point>66,-800</point>
++        <point>100,0</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_VOICE_CALL" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                             ref="DEFAULT_MEDIA_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_VOICE_CALL" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                             ref="DEFAULT_NON_MUTABLE_HEARING_AID_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_SYSTEM" deviceCategory="DEVICE_CATEGORY_HEADSET">
++        <point>1,-3000</point>
++        <point>33,-2600</point>
++        <point>66,-2200</point>
++        <point>100,-1800</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_SYSTEM" deviceCategory="DEVICE_CATEGORY_SPEAKER"
++                                         ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_SYSTEM" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                         ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_SYSTEM" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                         ref="DEFAULT_DEVICE_CATEGORY_EXT_MEDIA_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_SYSTEM" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                         ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_RING" deviceCategory="DEVICE_CATEGORY_HEADSET"
++                                       ref="DEFAULT_DEVICE_CATEGORY_HEADSET_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_RING" deviceCategory="DEVICE_CATEGORY_SPEAKER">
++        <point>1,-2970</point>
++        <point>33,-2010</point>
++        <point>66,-1020</point>
++        <point>100,0</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_RING" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                       ref="DEFAULT_DEVICE_CATEGORY_EARPIECE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_RING" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                       ref="DEFAULT_DEVICE_CATEGORY_EXT_MEDIA_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_RING" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                       ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_HEADSET"
++                                        ref="DEFAULT_MEDIA_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_SPEAKER"
++                                        ref="DEFAULT_DEVICE_CATEGORY_SPEAKER_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                        ref="DEFAULT_MEDIA_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                        ref="DEFAULT_MEDIA_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_MUSIC" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                        ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ALARM" deviceCategory="DEVICE_CATEGORY_HEADSET"
++                                        ref="DEFAULT_NON_MUTABLE_HEADSET_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ALARM" deviceCategory="DEVICE_CATEGORY_SPEAKER">
++        <point>0,-2970</point>
++        <point>33,-2010</point>
++        <point>66,-1020</point>
++        <point>100,0</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_ALARM" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                        ref="DEFAULT_NON_MUTABLE_EARPIECE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ALARM" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                        ref="DEFAULT_NON_MUTABLE_EXT_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ALARM" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                        ref="DEFAULT_NON_MUTABLE_HEARING_AID_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_NOTIFICATION" deviceCategory="DEVICE_CATEGORY_HEADSET"
++                                               ref="DEFAULT_DEVICE_CATEGORY_HEADSET_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_NOTIFICATION" deviceCategory="DEVICE_CATEGORY_SPEAKER">
++        <point>1,-2970</point>
++        <point>33,-2010</point>
++        <point>66,-1020</point>
++        <point>100,0</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_NOTIFICATION" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                               ref="DEFAULT_DEVICE_CATEGORY_EARPIECE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_NOTIFICATION" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                               ref="DEFAULT_DEVICE_CATEGORY_EXT_MEDIA_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_NOTIFICATION" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                               ref="DEFAULT_DEVICE_CATEGORY_HEADSET_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_BLUETOOTH_SCO" deviceCategory="DEVICE_CATEGORY_HEADSET">
++        <point>0,-4200</point>
++        <point>33,-2800</point>
++        <point>66,-1400</point>
++        <point>100,0</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_BLUETOOTH_SCO" deviceCategory="DEVICE_CATEGORY_SPEAKER">
++        <point>0,-2400</point>
++        <point>33,-1600</point>
++        <point>66,-800</point>
++        <point>100,0</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_BLUETOOTH_SCO" deviceCategory="DEVICE_CATEGORY_EARPIECE">
++        <point>0,-4200</point>
++        <point>33,-2800</point>
++        <point>66,-1400</point>
++        <point>100,0</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_BLUETOOTH_SCO" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                                ref="DEFAULT_MEDIA_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_BLUETOOTH_SCO" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                                ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ENFORCED_AUDIBLE" deviceCategory="DEVICE_CATEGORY_HEADSET">
++        <point>1,-3000</point>
++        <point>33,-2600</point>
++        <point>66,-2200</point>
++        <point>100,-1800</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_ENFORCED_AUDIBLE" deviceCategory="DEVICE_CATEGORY_SPEAKER"
++                                                   ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ENFORCED_AUDIBLE" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                                   ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ENFORCED_AUDIBLE" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                                   ref="DEFAULT_DEVICE_CATEGORY_EXT_MEDIA_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ENFORCED_AUDIBLE" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                                   ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_DTMF" deviceCategory="DEVICE_CATEGORY_HEADSET">
++        <point>1,-3000</point>
++        <point>33,-2600</point>
++        <point>66,-2200</point>
++        <point>100,-1800</point>
++    </volume>
++    <volume stream="AUDIO_STREAM_DTMF" deviceCategory="DEVICE_CATEGORY_SPEAKER"
++                                       ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_DTMF" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                       ref="DEFAULT_SYSTEM_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_DTMF" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                       ref="DEFAULT_DEVICE_CATEGORY_EXT_MEDIA_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_DTMF" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                       ref="DEFAULT_HEARING_AID_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_TTS" deviceCategory="DEVICE_CATEGORY_HEADSET"
++                                      ref="SILENT_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_TTS" deviceCategory="DEVICE_CATEGORY_SPEAKER"
++                                      ref="FULL_SCALE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_TTS" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                      ref="SILENT_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_TTS" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                      ref="SILENT_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_TTS" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                      ref="SILENT_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ACCESSIBILITY" deviceCategory="DEVICE_CATEGORY_HEADSET"
++                                                ref="DEFAULT_NON_MUTABLE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ACCESSIBILITY" deviceCategory="DEVICE_CATEGORY_SPEAKER"
++                                                ref="DEFAULT_NON_MUTABLE_SPEAKER_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ACCESSIBILITY" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                                ref="DEFAULT_NON_MUTABLE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ACCESSIBILITY" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                                ref="DEFAULT_NON_MUTABLE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_ACCESSIBILITY" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                                ref="DEFAULT_NON_MUTABLE_HEARING_AID_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_REROUTING" deviceCategory="DEVICE_CATEGORY_HEADSET"
++                                            ref="FULL_SCALE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_REROUTING" deviceCategory="DEVICE_CATEGORY_SPEAKER"
++                                            ref="FULL_SCALE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_REROUTING" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                            ref="FULL_SCALE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_REROUTING" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                            ref="FULL_SCALE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_REROUTING" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                            ref="FULL_SCALE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_PATCH" deviceCategory="DEVICE_CATEGORY_HEADSET"
++                                        ref="FULL_SCALE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_PATCH" deviceCategory="DEVICE_CATEGORY_SPEAKER"
++                                        ref="FULL_SCALE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_PATCH" deviceCategory="DEVICE_CATEGORY_EARPIECE"
++                                        ref="FULL_SCALE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_PATCH" deviceCategory="DEVICE_CATEGORY_EXT_MEDIA"
++                                        ref="FULL_SCALE_VOLUME_CURVE"/>
++    <volume stream="AUDIO_STREAM_PATCH" deviceCategory="DEVICE_CATEGORY_HEARING_AID"
++                                        ref="FULL_SCALE_VOLUME_CURVE"/>
++</volumes>
++
+diff --git a/configs/init/fstab.s5e8535 b/configs/init/fstab.s5e8535
+index 844757f..8eb3afc 100644
+--- a/configs/init/fstab.s5e8535
++++ b/configs/init/fstab.s5e8535
+@@ -18,7 +18,7 @@ odm                                     /odm                    ext4
+ /dev/block/by-name/recovery             /recovery               emmc            defaults                recoveryonly
+ /dev/block/by-name/vbmeta               /vbmeta                 emmc            defaults                first_stage_mount
+ /dev/block/by-name/metadata             /metadata               ext4            noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic,sync                   wait,formattable,first_stage_mount,check,metadata_csum
+-/dev/block/by-name/userdata             /data                   f2fs            noatime,nosuid,nodev,discard,usrquota,grpquota,fsync_mode=nobarrier,reserve_root=32768,resgid=5678,inlinecrypt latemount,wait,check,formattable,quota,reservedsize=128M,checkpoint=fs,fscompress,fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized,metadata_encryption=aes-256-xts,keydirectory=/metadata/vold/metadata_encryption
++/dev/block/by-name/userdata             /data                   f2fs            noatime,nosuid,nodev,discard,usrquota,grpquota,fsync_mode=nobarrier,reserve_root=32768,resgid=5678 latemount,wait,check,formattable,quota,reservedsize=128M,checkpoint=fs,fscompress
+ /dev/block/by-name/efs                  /mnt/vendor/efs         ext4            noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic                        wait,formattable,check
+ /dev/block/by-name/cpefs                /mnt/vendor/cpefs       ext4            noatime,nosuid,nodev,noauto_da_alloc,discard,journal_checksum,data=ordered,errors=panic                        wait,check,nofail
+ /dev/block/by-name/misc	                /misc                   emmc            defaults                defaults,first_stage_mount
+diff --git a/libshims/libhypervintf/libhypervintf.cpp b/libshims/libhypervintf/libhypervintf.cpp
+index e4bda21..64313db 100644
+--- a/libshims/libhypervintf/libhypervintf.cpp
++++ b/libshims/libhypervintf/libhypervintf.cpp
+@@ -30,3 +30,14 @@ void hyper_checkHintExist(int) {
+ 
+ void hyper_init(void) {
+ }
++
++// Added 2026-12-22: thermal@1.0-service prebuilt needs these exact signatures
++void hyper_acquire(HyPerToken, std::vector<int, std::allocator<int> >) {
++}
++
++void hyper_setProcName(std::string) {
++}
++
++int hyper_getSupportedFrequency(int, int) {
++    return 0;
++}
+diff --git a/overlay/frameworks/base/core/res/res/values/config.xml b/overlay/frameworks/base/core/res/res/values/config.xml
+index 04b6314..4bce8b7 100644
+--- a/overlay/frameworks/base/core/res/res/values/config.xml
++++ b/overlay/frameworks/base/core/res/res/values/config.xml
+@@ -173,11 +173,11 @@
+          carrier provisioning. If false: hard disabled. If true: then depends on carrier
+          provisioning, availability etc -->
+     <!-- TBD: When we have IMS service available for this device, enable this. -->
+-    <!-- <bool name="config_carrier_volte_available">true</bool> -->
++    <bool name="config_carrier_volte_available">true</bool>
+ 
+     <!-- Flag specifying whether VoLTE is available on device -->
+     <!-- TBD: When we have IMS service available for this device, enable this. -->
+-    <!-- <bool name="config_device_volte_available">true</bool> -->
++    <bool name="config_device_volte_available">true</bool>
+ 
+     <!-- Flag specifying whether VT is available on device -->
+     <bool name="config_device_vt_available">true</bool>
+diff --git a/overlay/packages/services/Telephony/res/values/config.xml b/overlay/packages/services/Telephony/res/values/config.xml
+index fb78f4a..ce217a2 100644
+--- a/overlay/packages/services/Telephony/res/values/config.xml
++++ b/overlay/packages/services/Telephony/res/values/config.xml
+@@ -1,27 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<!--Copyright (c) 2012, The Linux Foundation. All rights reserved.
+-
+-    Not a Contribution, Apache license notifications and license are retained
+-    for attribution purposes only.
+-
+-    Licensed under the Apache License, Version 2.0 (the "License"); you
+-    may not use this file except in compliance with the License.  You may
+-    obtain a copy of the License at
+-
+-    http://www.apache.org/licenses/LICENSE-2.0
+-
+-    Unless required by applicable law or agreed to in writing, software
+-    distributed under the License is distributed on an "AS IS" BASIS,
+-    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+-    implied.  See the License for the specific language governing
+-    permissions and limitations under the License.
+--->
+-
+-<!-- Phone app resources that may need to be customized
+-     for different hardware or product builds. -->
+ <resources>
+-    <!-- Determine whether calls to mute the microphone in PhoneUtils
+-         are routed through the android.media.AudioManager class (true) or through
+-         the com.android.internal.telephony.Phone interface (false). -->
+-    <bool name="send_mic_mute_to_AudioManager">true</bool>
++    <string name="config_ims_mmtel_package" translatable="false">com.sec.imsservice</string>
+ </resources>
+diff --git a/proprietary-files.txt b/proprietary-files.txt
+index 5dae636..5a63d68 100644
+--- a/proprietary-files.txt
++++ b/proprietary-files.txt
+@@ -197,3 +197,59 @@ vendor/firmware/wifi/mx140_wlan_t_sw.hcf
+ vendor/firmware/wifi/slsi_reg_database.bin
+ vendor/etc/init/wifi.rc
+ vendor/etc/init/wifi_slsi.rc
++
++# Camera UniHAL (stock E146BXXSEDZI1, required by camera provider)
++vendor/lib64/hw/camera.unihal.default.so
++vendor/etc/init/camera.unihal.rc
++vendor/lib64/unihal_entry.so
++vendor/lib64/unihal_cutils.so
++vendor/lib64/unihal_android.so
++vendor/lib64/unihal_main.so
++vendor/lib64/unihal_scenario.so
++vendor/lib64/unihal_filter_unit.so
++vendor/lib64/unihal_uniplugin@1.0.so
++vendor/lib64/libimgproc_sw.unifunc@common.so
++
++# IMS (stock system E146BXXSEDZI1)
++system_ext/priv-app/imsservice/imsservice.apk
++system_ext/framework/imsmanager.jar
++system_ext/lib64/libsec-ims.so
++system_ext/bin/imsd
++
++# audiofix2 (stock E146BXXSEDZI1, IMS nahi)
++vendor/lib64/libgrallocusage.so
++vendor/lib64/libmeminfo.so
++vendor/lib64/libformatConverter.unifunc.so
++vendor/lib64/libscaler_hw.unifunc.so
++vendor/lib64/libscaler_sw.unifunc.so
++vendor/bin/hw/secaudiohalaidl
++vendor/lib64/hw/libsecaudiohal_aidl.so
++vendor/lib64/hw/audio.primary.s5e8535.so
++vendor/lib64/hw/audio.sec_primary.default.so
++vendor/lib64/hw/vendor.samsung.hardware.audio@1.0-impl.so
++vendor/etc/init/secaudiohalaidl.rc
++vendor/etc/vintf/manifest/secaudiohalaidl_manifest.xml
++vendor/lib64/vendor.samsung.hardware.audio-V1-ndk.so
++vendor/lib64/libaboxpcmdump.so
++vendor/lib64/libaudioparamupdate.so
++vendor/lib64/libaudioproxy2.so
++vendor/lib64/liblastaboxmsg.so
++vendor/lib64/librecordalive.so
++vendor/lib64/libsecaudiolevel.so
++vendor/lib64/libspeakercalibration.so
++vendor/lib64/libaudiofoundation.so
++vendor/lib64/libdatamod.so
++vendor/lib64/libalsautils_sec.so
++vendor/lib64/libsehbluetooth_audio_session_aidl.so
++vendor/lib64/vendor.samsung.hardware.bluetooth.audio-V1-ndk.so
++vendor/lib64/lib_SamsungRec_07010.so
++vendor/lib64/android.media.audio.common.types-V1-cpp.so
++vendor/lib64/libaudioclient_aidl_conversion.so
++vendor/lib64/libshmemcompat.so
++vendor/lib64/shared-file-region-aidl-cpp.so
++vendor/lib64/libaudioroute.so
++system_ext/lib64/libaresdns.so
++system_ext/lib64/libresampler_ims.so
++system_ext/etc/init/imsd.rc
++system_ext/etc/permissions/privapp-permissions-com.sec.imsservice.xml
++system_ext/etc/permissions/imsmanager_library.xml
+diff --git a/sepolicy/vendor/file.te b/sepolicy/vendor/file.te
+index 5619194..f2ac7e7 100644
+--- a/sepolicy/vendor/file.te
++++ b/sepolicy/vendor/file.te
+@@ -34,3 +34,4 @@ type sysfs_decon, sysfs_type, r_fs_type, fs_type;
+ type sysfs_decon_writable, sysfs_type, rw_fs_type, fs_type;
+ type sysfs_net_mtu_writable, sysfs_type, rw_fs_type, fs_type;
+ type sysfs_v4l, sysfs_type, r_fs_type, fs_type;
++type dak_efs_file, fs_type;
+diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
+index 321c596..eaa49a4 100644
+--- a/sepolicy/vendor/file_contexts
++++ b/sepolicy/vendor/file_contexts
+@@ -115,3 +115,6 @@
+ /vendor/bin/hw/secaudiohalaidl                                                   u:object_r:hal_audio_default_exec:s0
+ /(vendor|system/vendor)/bin/hw/vendor\.samsung\.hardware\.gnss-service           u:object_r:hal_gnss_default_exec:s0
+ /vendor/bin/hw/nxp.android.hardware.nfc@1.2-service                              u:object_r:hal_nfc_default_exec:s0
++/mnt/vendor/efs/gatekeeper(/.*)?             u:object_r:gatekeeper_efs_file:s0
++/(vendor|system/vendor)/bin/hw/android\.hardware\.gatekeeper@1\.0-service\.software u:object_r:hal_gatekeeper_default_exec:s0
++/(vendor|system/vendor)/bin/vendor\.samsung\.hardware\.security\.vaultkeeper@2\.0-service u:object_r:vaultkeeperd_exec:s0
+diff --git a/sepolicy/vendor/hal_gatekeeper_default.te b/sepolicy/vendor/hal_gatekeeper_default.te
+index c928edd..8058f9d 100644
+--- a/sepolicy/vendor/hal_gatekeeper_default.te
++++ b/sepolicy/vendor/hal_gatekeeper_default.te
+@@ -2,3 +2,8 @@ teegris_use(hal_gatekeeper_default);
+ 
+ allow hal_gatekeeper_default prov_efs_file:dir create_dir_perms;
+ allow hal_gatekeeper_default prov_efs_file:file create_file_perms;
++allow hal_gatekeeper_default efs_file:dir search;
++allow hal_gatekeeper_default dak_efs_file:dir create_dir_perms;
++allow hal_gatekeeper_default dak_efs_file:file create_file_perms;
++allow hal_gatekeeper_default gatekeeper_efs_file:dir create_dir_perms;
++allow hal_gatekeeper_default gatekeeper_efs_file:file create_file_perms;
+diff --git a/sepolicy/vendor/hal_keymint_default.te b/sepolicy/vendor/hal_keymint_default.te
+index 21410f4..1ed539f 100644
+--- a/sepolicy/vendor/hal_keymint_default.te
++++ b/sepolicy/vendor/hal_keymint_default.te
+@@ -1,2 +1,5 @@
+ allow hal_keymint_default prov_efs_file:dir create_dir_perms;
+ allow hal_keymint_default prov_efs_file:file create_file_perms;
++allow hal_keymint_default efs_file:dir search;
++allow hal_keymint_default dak_efs_file:dir create_dir_perms;
++allow hal_keymint_default dak_efs_file:file create_file_perms;
+diff --git a/sepolicy/vendor/service_contexts b/sepolicy/vendor/service_contexts
+index 32f976e..e6a4b93 100644
+--- a/sepolicy/vendor/service_contexts
++++ b/sepolicy/vendor/service_contexts
+@@ -1,2 +1,3 @@
+ vendor.samsung.hardware.gnss.ISehGnss/default                                           u:object_r:hal_gnss_service:s0
+ android.hardware.drm.IDrmFactory/widevine   						u:object_r:hal_drm_service:s0
++vendor.samsung.hardware.audio.ISecAudioHal/default                  u:object_r:hal_audio_service:s0
+diff --git a/vendor.prop b/vendor.prop
+index b3064ef..99d17e8 100644
+--- a/vendor.prop
++++ b/vendor.prop
+@@ -124,7 +124,7 @@ ro.config.vc_call_vol_steps=8
+ 
+ ## Vold
+ # Call deleteAllKeys if vold detects a factory reset
+-ro.crypto.metadata_init_delete_all_keys.enabled=true
++ro.crypto.metadata_init_delete_all_keys.enabled=false
+ 
+ ## wifi
+ wifi.direct.interface=p2p0
+diff --git a/vintf/device_framework_matrix.xml b/vintf/device_framework_matrix.xml
+index 4ed3b39..94477d8 100644
+--- a/vintf/device_framework_matrix.xml
++++ b/vintf/device_framework_matrix.xml
+@@ -98,4 +98,22 @@
+             <instance>slot2</instance>
+         </interface>
+     </hal>
++    <hal format="hidl">
++        <name>vendor.samsung.hardware.thermal</name>
++        <transport>hwbinder</transport>
++        <version>1.0</version>
++        <interface>
++            <name>ISehThermal</name>
++            <instance>default</instance>
++        </interface>
++    </hal>
++    <hal format="hidl">
++        <name>vendor.samsung.hardware.security.vaultkeeper</name>
++        <transport>hwbinder</transport>
++        <version>2.0</version>
++        <interface>
++            <name>ISehVaultKeeper</name>
++            <instance>default</instance>
++        </interface>
++    </hal>
+ </compatibility-matrix>
+diff --git a/vintf/manifest.xml b/vintf/manifest.xml
+index 0879e41..acbf4d1 100644
+--- a/vintf/manifest.xml
++++ b/vintf/manifest.xml
+@@ -53,15 +53,6 @@
+             <instance>default</instance>
+         </interface>
+     </hal>
+-    <hal format="hidl" override="true">
+-        <name>android.hardware.gatekeeper</name>
+-        <transport>hwbinder</transport>
+-        <version>1.0</version>
+-        <interface>
+-            <name>IGatekeeper</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+     <hal format="aidl">
+         <name>android.hardware.gnss</name>
+         <version>2</version>
+@@ -70,36 +61,6 @@
+             <instance>default</instance>
+         </interface>
+     </hal>
+-    <hal format="aidl">
+-        <name>android.hardware.security.keymint</name>
+-        <version>2</version>
+-        <interface>
+-            <name>IKeyMintDevice</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="aidl">
+-        <name>android.hardware.security.keymint</name>
+-        <version>2</version>
+-        <interface>
+-            <name>IRemotelyProvisionedComponent</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="aidl" override="true">
+-        <name>android.hardware.security.secureclock</name>
+-        <interface>
+-            <name>ISecureClock</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="aidl" override="true">
+-        <name>android.hardware.security.sharedsecret</name>
+-        <interface>
+-            <name>ISharedSecret</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+     <hal format="aidl">
+         <name>vendor.samsung.hardware.gnss</name>
+         <version>3</version>
+@@ -108,22 +69,6 @@
+             <instance>default</instance>
+         </interface>
+     </hal>
+-    <hal format="aidl">
+-        <name>vendor.samsung.hardware.keymint</name>
+-        <version>2</version>
+-        <interface>
+-            <name>ISehKeyMintExtension</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="aidl">
+-        <name>vendor.samsung.hardware.keymint</name>
+-        <version>2</version>
+-        <interface>
+-            <name>ISehKeyMintFactory</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+     <hal format="aidl">
+         <name>vendor.lineage.touch</name>
+         <version>1</version>

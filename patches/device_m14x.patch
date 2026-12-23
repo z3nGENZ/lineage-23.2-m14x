@@ -1,0 +1,15 @@
+diff --git a/lineage_m14x.mk b/lineage_m14x.mk
+index cb7c9e1..4b580d2 100644
+--- a/lineage_m14x.mk
++++ b/lineage_m14x.mk
+@@ -14,6 +14,10 @@
+ # limitations under the License.
+ #
+ 
++# 64-bit-only zygote: vendor has no 32-bit EGL (lib/egl/libGLES_mali.so missing),
++# so the 32-bit zygote crash-loops in zygote_preload_graphics. Force ro.zygote=zygote64.
++ZYGOTE_FORCE_64 := true
++
+ # Inherit device configuration
+ $(call inherit-product, device/samsung/m14x/device.mk)
+ 
