@@ -25,6 +25,8 @@ This is a device-specific LineageOS build, **not a GSI**.
   bind-mount module). `AudioPolicyManager` loads, primary HAL handle 10,
   output device `SPEAKER`.
 - Camera HAL enumerates 3 camera devices after vendor-audiofix3/4.
+  Hand-verified: front + back photo and video, gallery save + playback,
+  microphone audio present in video.
 - Custom kernel `5.15.211-android13-8 #43` with KernelSU built into the kernel
   (not init_boot), root confirmed in KernelSU Manager.
 - Kernel tweaks: MGLRU (`CONFIG_LRU_GEN_ENABLED=y`), ZRAM default LZ4,
@@ -37,10 +39,6 @@ This is a device-specific LineageOS build, **not a GSI**.
 - **IMS fix module** (`f14-ims-fix` v1): built and installed, but its files do
   not mount without a KernelSU metamodule (meta-overlayfs). Registration is
   **not** verified yet.
-- **Microphone**: not re-verified after the speaker HAL fix (earlier it returned
-  zeros).
-- **Camera capture**: devices enumerate, but a real photo by hand is not yet
-  confirmed.
 - **Face unlock**: missing.
 - **Fingerprint / lock-screen security**: software gatekeeper + software
   keymint are used; the real TEE path is not restored yet.
@@ -56,6 +54,14 @@ This is a device-specific LineageOS build, **not a GSI**.
   panic path was disabled, long-uptime stability is still being confirmed.
 
 Full list with causes: [BUGS.md](BUGS.md)
+
+## Porting map — building a new ROM for this phone
+
+[PORTING-MAP.md](PORTING-MAP.md) is the full map: device/partition structure,
+source tree layout, every subsystem bug with root cause and fix, what to
+integrate from day one in a new ROM (Lineage, Pixel-style, or any other base),
+the artifact chain and flash order, and verified vs unverified status.
+Read it before starting a new build so the same bugs do not come back.
 
 ## Artifacts (what was actually built)
 
@@ -81,6 +87,8 @@ device tree and `scripts/extract-libaresdns.sh`).
 ## Repo layout (files & folders)
 
 - `README.md` — this file: status, artifacts, warnings.
+- `PORTING-MAP.md` — full porting map for building any new ROM for m14x:
+  structure, subsystem fixes, day-one checklist, verified vs unverified.
 - `BUGS.md` — point-wise bug list: symptom, log proof, root cause, fix, state.
 - `BUILD.md` — point-wise build + flash steps and exact commands.
 - `manifests/m14x.xml` — local manifest used for the source sync.
